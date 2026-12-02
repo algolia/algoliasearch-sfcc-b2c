@@ -306,6 +306,9 @@ jest.mock('*/cartridge/scripts/algolia/helper/objectHelper', () => {
 jest.mock('*/cartridge/scripts/algolia/lib/algoliaConstants', () => {
     return jest.requireActual('./cartridges/int_algolia/cartridge/scripts/algolia/lib/algoliaConstants');
 }, {virtual: true});
+jest.mock('*/cartridge/scripts/algolia/lib/compositionHelper', () => {
+    return jest.requireActual('./cartridges/int_algolia/cartridge/scripts/algolia/lib/compositionHelper');
+}, {virtual: true});
 jest.mock('*/cartridge/scripts/algolia/lib/algoliaData', () => {
     const originalModule = jest.requireActual('./cartridges/int_algolia/cartridge/scripts/algolia/lib/algoliaData');
     return {
