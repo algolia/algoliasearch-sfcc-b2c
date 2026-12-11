@@ -156,7 +156,7 @@ function getSetOfStrings(id) {
 
 /**
  * Returns the composition ID configured for a locale in Algolia_CompositionIDs.
- * An empty string means the locale queries the products index.
+ * An empty string means the locale queries the product index.
  * @param {string} [locale] - locale ID, defaults to the request locale
  * @returns {string} composition ID, or an empty string if the locale has no entry
  */

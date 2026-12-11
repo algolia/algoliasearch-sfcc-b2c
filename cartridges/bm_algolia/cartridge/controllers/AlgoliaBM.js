@@ -10,6 +10,7 @@ var algoliaData = require('*/cartridge/scripts/algolia/lib/algoliaData');
 var algoliaIndexingService = require('*/cartridge/scripts/services/algoliaIndexingService');
 const BMHelper = require('../scripts/helper/BMHelper');
 var algoliaServiceHelper = require('*/cartridge/scripts/services/algoliaServiceHelper');
+const compositionHelper = require('*/cartridge/scripts/algolia/lib/compositionHelper');
 const { INDEXING_APIS, ANALYTICS_REGIONS, ACTIVE_DATA_OPTIONS } = require('*/cartridge/scripts/algolia/lib/algoliaConstants');
 
 /**
@@ -17,7 +18,96 @@ const { INDEXING_APIS, ANALYTICS_REGIONS, ACTIVE_DATA_OPTIONS } = require('*/car
  * @returns {void} ISML.renderTemplate
  */
 function start() {
-    renderDashboard(getDashboardPdict());
+    const pdictValues = getDashboardPdict();
+    loadSavedCompositions(pdictValues);
+    renderDashboard(pdictValues);
+}
+
+/**
+ * @returns {Array<string>} the locales assigned to the site, one composition drop-down each
+ */
+function getSiteLocales() {
+    return require('dw/system/Site').getCurrent().getAllowedLocales().toArray();
+}
+
+/**
+ * @returns {Object} the saved composition ID per locale
+ */
+function getSavedCompositionIDs() {
+    return compositionHelper.parseCompositionEntries(algoliaData.getSetOfArray('CompositionIDs')).compositionIDsByLocale;
+}
+
+/**
+ * Lists the application's compositions for the drop-downs
+ * @param {dw.svc.HTTPService|null} service - service carrying the admin (Write) API key
+ * @param {string} applicationID - Algolia application ID
+ * @returns {Object} { listing, compositions, message }: the listCompositions result (null
+ *     without credentials), the listed compositions (null if they couldn't be listed),
+ *     and a message explaining a missing or partial list
+ */
+function listCompositionsForDashboard(service, applicationID) {
+    if (!service || !applicationID) {
+        return { listing: null, compositions: null, message: Resource.msg('algolia.composition.status.nolist', 'algolia', null) };
+    }
+
+    const listing = algoliaServiceHelper.listCompositions(service, applicationID);
+    if (listing.statusCode === 402) {
+        return { listing: listing, compositions: null, message: Resource.msg('algolia.composition.status.notenabled', 'algolia', null) };
+    }
+    if (listing.errorDetail) {
+        return { listing: listing, compositions: null, message: Resource.msgf('algolia.composition.status.listfailed', 'algolia', null, listing.errorDetail) };
+    }
+
+    const compositions = Object.keys(listing.compositionsByID).map(function (compositionID) {
+        return listing.compositionsByID[compositionID];
+    });
+
+    const message = listing.complete ? '' : Resource.msgf('algolia.composition.status.listincomplete', 'algolia', null, algoliaServiceHelper.MAX_LISTED_COMPOSITIONS);
+    return { listing: listing, compositions: compositions, message: message };
+}
+
+/**
+ * Sets the composition drop-downs, the list message and the status lines of the dashboard
+ * @param {Object} pdictValues - dashboard pdict
+ * @param {Object} listed - listCompositionsForDashboard result
+ * @param {string} indexPrefix - effective index prefix
+ * @param {Object} compositionIDsByLocale - selected composition ID per locale
+ * @param {Object|null} compositionCheck - { locales } for BMHelper.describeCompositionCheck
+ */
+function setCompositionState(pdictValues, listed, indexPrefix, compositionIDsByLocale, compositionCheck) {
+    pdictValues.compositionChoices = compositionHelper.getCompositionChoices(getSiteLocales(), listed.compositions, indexPrefix, compositionIDsByLocale);
+    pdictValues.compositionListMessage = listed.message;
+    pdictValues.compositionsSelected = Object.keys(compositionIDsByLocale).length > 0;
+    pdictValues.compositionCheck = BMHelper.describeCompositionCheck(compositionCheck);
+}
+
+/**
+ * Lists the compositions for the drop-downs and checks the saved ones on every page load,
+ * so that changes made in Merchandising Studio show up without saving again. Uses the
+ * saved credentials and the short-timeout read service.
+ * @param {Object} pdictValues - dashboard pdict
+ */
+function loadSavedCompositions(pdictValues) {
+    const compositionIDsByLocale = getSavedCompositionIDs();
+    const indexPrefix = algoliaData.getIndexPrefix();
+    const applicationID = algoliaData.getPreference('ApplicationID');
+    const readService = applicationID ? require('*/cartridge/scripts/services/algoliaSearchService').getReadService(applicationID, algoliaData.getPreference('AdminApiKey')) : null;
+
+    try {
+        const listed = listCompositionsForDashboard(readService, applicationID);
+        let compositionCheck = null;
+        if (listed.listing && Object.keys(compositionIDsByLocale).length > 0) {
+            compositionCheck = {
+                locales: algoliaServiceHelper.checkCompositions(indexPrefix, compositionIDsByLocale, listed.listing),
+            };
+        }
+        setCompositionState(pdictValues, listed, indexPrefix, compositionIDsByLocale, compositionCheck);
+    } catch (error) {
+        // the list and the check only inform, they never keep the dashboard from rendering
+        Logger.error('loadSavedCompositions: ' + error);
+        const failedListing = { listing: null, compositions: null, message: Resource.msgf('algolia.composition.status.listfailed', 'algolia', null, String(error)) };
+        setCompositionState(pdictValues, failedListing, indexPrefix, compositionIDsByLocale, null);
+    }
 }
 
 /**
@@ -100,6 +190,41 @@ function handleSettings() {
             pdictValues.errors.inStockThresholdErrorMessage = Resource.msg('algolia.error.instockthreshold.invalid', 'algolia', null);
         }
 
+        // CompositionID_<locale>: one drop-down per site locale, empty for no composition.
+        // Each selected composition is then checked against Algolia, which needs a working
+        // admin key.
+        const compositionIDsByLocale = {};
+        getSiteLocales().forEach(function (locale) {
+            const selectedCompositionID = (params.get('CompositionID_' + locale).value || '').trim();
+            if (selectedCompositionID) {
+                compositionIDsByLocale[locale] = selectedCompositionID;
+            }
+        });
+
+        // without a valid admin key the compositions aren't listed, and the Write API Key
+        // row already shows why
+        let listed = { listing: null, compositions: null, message: '' };
+        let compositionCheck = null;
+        if (!adminValidation.error) {
+            listed = listCompositionsForDashboard(serviceAdmin, applicationID);
+            if (Object.keys(compositionIDsByLocale).length > 0) {
+                const compositionValidation = algoliaServiceHelper.validateCompositions(
+                    applicationID,
+                    searchApikey,
+                    finalIndexPrefix,
+                    compositionIDsByLocale,
+                    listed.listing
+                );
+                if (compositionValidation.error) {
+                    pdictValues.errors.compositionErrorMessage = compositionValidation.errorMessage;
+                }
+                compositionCheck = { locales: compositionValidation.locales };
+            }
+        }
+        // the drop-downs and the status lines follow the submitted selection, even when an
+        // error blocks saving
+        setCompositionState(pdictValues, listed, finalIndexPrefix, compositionIDsByLocale, compositionCheck);
+
         // Verify that the active data fields the user is about to save are also marked unretrievable
         // on every product index the cartridge writes to. Copy-only warning, soft-fails on missing
         // indices and on auth/network errors. Skipped entirely when the admin key validation already
@@ -161,6 +286,9 @@ function handleSettings() {
         algoliaData.setPreference('IndexingAPI', indexingAPI);
         algoliaData.setPreference('AnalyticsRegion', analyticsRegion);
         algoliaData.setSetOfStrings('LocalesForIndexing', params.LocalesForIndexing.value);
+        algoliaData.setSetOfStringFromArray('CompositionIDs', Object.keys(compositionIDsByLocale).map(function (locale) {
+            return locale + ':' + compositionIDsByLocale[locale];
+        }));
         algoliaData.setPreference('EnableInsights', params.EnableInsights.submitted);
         algoliaData.setPreference('EnableSSR', params.EnableSSR.submitted);
         algoliaData.setPreference('EnableContentSearch', algoliaEnableContentSearch);
@@ -193,15 +321,23 @@ function renderDashboard(pdictValues) {
  * @returns {Object} pdict for index.isml
  */
 function getDashboardPdict() {
+    const savedCompositionIDs = getSavedCompositionIDs();
     return {
         setttingsUpdateUrl: URLUtils.https('AlgoliaBM-HandleSettings'),
         algoliaData: algoliaData,
         activeDataOptions: ACTIVE_DATA_OPTIONS,
         activeDataSelected: algoliaData.getSetOfArray('ActiveData'),
+        // the saved selection without the listed compositions, replaced by start() on page
+        // load and by handleSettings after the validation
+        compositionChoices: compositionHelper.getCompositionChoices(getSiteLocales(), null, algoliaData.getIndexPrefix(), savedCompositionIDs),
+        compositionListMessage: '',
+        compositionsSelected: Object.keys(savedCompositionIDs).length > 0,
+        compositionCheck: BMHelper.describeCompositionCheck(null),
         errors: {
             adminErrorMessage: '',
             analyticsRegionErrorMessage: '',
             inStockThresholdErrorMessage: '',
+            compositionErrorMessage: '',
             errorMessage: ''
         },
         warnings: {

@@ -1,5 +1,77 @@
 const compositionHelper = require('../../../../../../cartridges/int_algolia/cartridge/scripts/algolia/lib/compositionHelper');
 
+describe('compositionHelper.getCompositionChoices', () => {
+    const singleFeed = (objectID, name, indexName) => ({
+        objectID,
+        name,
+        behavior: { injection: { main: { source: { search: { index: indexName } } } } },
+    });
+    const compositions = [
+        singleFeed('compB', 'Winter campaign', 'prefix__products__en_US'),
+        singleFeed('compA', 'Default listing', 'prefix__products__en_US'),
+        singleFeed('compFR', 'Default listing', 'prefix__products__fr_FR'),
+        singleFeed('compOther', 'Other site', 'otherPrefix__products__en_US'),
+        { objectID: 'compMulti', name: 'Federated', behavior: { multifeed: { feeds: {} } } },
+    ];
+
+    it('offers the single-feed compositions that target each locale\'s index, sorted by name', () => {
+        const choices = compositionHelper.getCompositionChoices(['en_US', 'fr_FR'], compositions, 'prefix', { en_US: 'compB' });
+
+        expect(choices).toEqual([
+            {
+                locale: 'en_US',
+                selectedID: 'compB',
+                options: [
+                    { id: 'compA', label: 'Default listing', selected: false },
+                    { id: 'compB', label: 'Winter campaign', selected: true },
+                ],
+                selectedUnlisted: false,
+                listed: true,
+            },
+            {
+                locale: 'fr_FR',
+                selectedID: '',
+                options: [{ id: 'compFR', label: 'Default listing', selected: false }],
+                selectedUnlisted: false,
+                listed: true,
+            },
+        ]);
+    });
+
+    it('adds the ID to the label of compositions that share a name', () => {
+        const sameName = [
+            singleFeed('comp2', 'Listing', 'prefix__products__en_US'),
+            singleFeed('comp1', 'Listing', 'prefix__products__en_US'),
+        ];
+
+        const choices = compositionHelper.getCompositionChoices(['en_US'], sameName, 'prefix', {});
+
+        expect(choices[0].options.map((option) => option.label)).toEqual(['Listing (comp1)', 'Listing (comp2)']);
+    });
+
+    it('labels a composition without a name with its ID', () => {
+        const choices = compositionHelper.getCompositionChoices(['en_US'], [singleFeed('comp1', '', 'prefix__products__en_US')], 'prefix', {});
+
+        expect(choices[0].options[0].label).toBe('comp1');
+    });
+
+    it('flags a selected ID that isn\'t among the options', () => {
+        const choices = compositionHelper.getCompositionChoices(['en_US'], compositions, 'prefix', { en_US: 'compOther' });
+
+        expect(choices[0]).toMatchObject({ selectedID: 'compOther', selectedUnlisted: true, listed: true });
+        expect(choices[0].options.every((option) => !option.selected)).toBe(true);
+    });
+
+    it('keeps the selection without options when the compositions couldn\'t be listed', () => {
+        const choices = compositionHelper.getCompositionChoices(['en_US', 'fr_FR'], null, 'prefix', { en_US: 'compB' });
+
+        expect(choices).toEqual([
+            { locale: 'en_US', selectedID: 'compB', options: [], selectedUnlisted: true, listed: false },
+            { locale: 'fr_FR', selectedID: '', options: [], selectedUnlisted: false, listed: false },
+        ]);
+    });
+});
+
 describe('compositionHelper.parseCompositionEntries', () => {
     it('maps each locale to its composition ID', () => {
         const result = compositionHelper.parseCompositionEntries([
@@ -39,5 +111,34 @@ describe('compositionHelper.parseCompositionEntries', () => {
         expect(compositionHelper.parseCompositionEntries(['', '  ', null]).invalidEntries).toEqual([]);
         expect(compositionHelper.parseCompositionEntries(null)).toEqual({ compositionIDsByLocale: {}, invalidEntries: [] });
         expect(compositionHelper.parseCompositionEntries([])).toEqual({ compositionIDsByLocale: {}, invalidEntries: [] });
+    });
+});
+
+describe('compositionHelper.getMainIndexName', () => {
+    it('returns the index of a search main source', () => {
+        const composition = { behavior: { injection: { main: { source: { search: { index: 'prefix__products__en_US' } } } } } };
+        expect(compositionHelper.getMainIndexName(composition)).toBe('prefix__products__en_US');
+    });
+
+    it('returns an empty string for other main sources and malformed input', () => {
+        const recommendComposition = { behavior: { injection: { main: { source: { recommend: { indexName: 'products', model: 'trending-items' } } } } } };
+        expect(compositionHelper.getMainIndexName(recommendComposition)).toBe('');
+        expect(compositionHelper.getMainIndexName({ behavior: { multifeed: {} } })).toBe('');
+        expect(compositionHelper.getMainIndexName(null)).toBe('');
+    });
+});
+
+describe('compositionHelper.hasInstantSearchHighlightTags', () => {
+    const withParams = (params) => ({ behavior: { injection: { main: { source: { search: { index: 'idx', params } } } } } });
+
+    it('accepts the tags Merchandising Studio sets', () => {
+        expect(compositionHelper.hasInstantSearchHighlightTags(withParams({ highlightPreTag: '__ais-highlight__', highlightPostTag: '__/ais-highlight__' }))).toBe(true);
+    });
+
+    it('rejects missing, default and partial tags', () => {
+        expect(compositionHelper.hasInstantSearchHighlightTags(withParams(undefined))).toBe(false);
+        expect(compositionHelper.hasInstantSearchHighlightTags(withParams({ highlightPreTag: '<em>', highlightPostTag: '</em>' }))).toBe(false);
+        expect(compositionHelper.hasInstantSearchHighlightTags(withParams({ highlightPreTag: '__ais-highlight__' }))).toBe(false);
+        expect(compositionHelper.hasInstantSearchHighlightTags(null)).toBe(false);
     });
 });

@@ -102,3 +102,67 @@ describe('algoliaSearchService.getCompositionService', () => {
         });
     });
 });
+
+describe('algoliaSearchService.getReadService', () => {
+    beforeEach(() => {
+        LocalServiceRegistry.createService.mockClear();
+    });
+
+    it('returns null without an application ID or an API key', () => {
+        expect(algoliaSearchService.getReadService('', 'writeKey')).toBeNull();
+        expect(algoliaSearchService.getReadService('appID', '')).toBeNull();
+        expect(LocalServiceRegistry.createService).not.toHaveBeenCalled();
+    });
+
+    it('reuses the algolia.http.search service for its short timeout', () => {
+        const service = algoliaSearchService.getReadService('appID', 'writeKey');
+
+        expect(service.serviceID).toBe('algolia.http.search');
+    });
+
+    it('sends a GET request to the given URL by default, without a body', () => {
+        const service = algoliaSearchService.getReadService('appID', 'writeKey');
+        const httpService = createHTTPServiceMock(credentialURL);
+
+        const body = service.callbacks.createRequest(httpService, { url: 'https://appID.algolia.net/1/compositions?hitsPerPage=100&page=0' });
+
+        expect(httpService.method).toBe('GET');
+        expect(httpService.url).toBe('https://appID.algolia.net/1/compositions?hitsPerPage=100&page=0');
+        expect(body).toBeNull();
+    });
+
+    it('uses the given method, sets the Algolia headers and sends the body as JSON', () => {
+        const service = algoliaSearchService.getReadService('appID', 'writeKey');
+        const httpService = createHTTPServiceMock(credentialURL);
+
+        const body = service.callbacks.createRequest(httpService, {
+            method: 'POST',
+            url: 'https://appID.algolia.net/1/indexes/*/queries',
+            body: { requests: [] },
+        });
+
+        expect(httpService.method).toBe('POST');
+        expect(httpService.headers).toEqual({
+            'Content-Type': 'application/json; charset=UTF-8',
+            'X-Algolia-Application-Id': 'appID',
+            'X-Algolia-API-Key': 'writeKey',
+            'x-algolia-agent': 'Algolia Salesforce B2C v' + version + '; Business Manager',
+        });
+        expect(JSON.parse(body)).toEqual({ requests: [] });
+    });
+
+    it('parses the response body and keeps the headers and the status code', () => {
+        const service = algoliaSearchService.getReadService('appID', 'writeKey');
+        const response = {
+            text: JSON.stringify({ items: [], nbPages: 1 }),
+            responseHeaders: {},
+            statusCode: 200,
+        };
+
+        expect(service.callbacks.parseResponse({}, response)).toEqual({
+            body: { items: [], nbPages: 1 },
+            headers: {},
+            statusCode: 200,
+        });
+    });
+});

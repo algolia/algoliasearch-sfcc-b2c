@@ -50,7 +50,7 @@
                         <div class="tooltip">${Resource.msg('algolia.label.preference.applicationid.help', 'algolia', null)}</div>
                    </td>
                     <td class="table_detail w e s">
-                        <input type="text" value="${pdict.algoliaData.getPreference('ApplicationID') ? pdict.algoliaData.getPreference('ApplicationID') : ''}" id="ApplicationID" name="ApplicationID" required/>
+                        <input type="text" value="${pdict.algoliaData.getPreference('ApplicationID') ? pdict.algoliaData.getPreference('ApplicationID') : ''}" id="ApplicationID" name="ApplicationID" spellcheck="false" required/>
                     </td>
                 </tr>
 
@@ -62,7 +62,7 @@
                         <div class="tooltip">${Resource.msg('algolia.label.preference.searchkey.help', 'algolia', null)}</div>
                     </td>
                     <td class="table_detail w e s">
-                        <input type="text" value="${pdict.algoliaData.getPreference('SearchApiKey') ? pdict.algoliaData.getPreference('SearchApiKey') : ''}" id="SearchApiKey" name="SearchApiKey" placeholder="${Resource.msg('algolia.label.util.optional.headless', 'algolia', null)}"/>
+                        <input type="text" value="${pdict.algoliaData.getPreference('SearchApiKey') ? pdict.algoliaData.getPreference('SearchApiKey') : ''}" id="SearchApiKey" name="SearchApiKey" spellcheck="false" placeholder="${Resource.msg('algolia.label.util.optional.headless', 'algolia', null)}"/>
                     </td>
                 </tr>
 
@@ -87,6 +87,7 @@
                                value="${pdict.algoliaData.getPreference('AdminApiKey') ? pdict.algoliaData.getPreference('AdminApiKey') : ''}"
                                id="AdminApiKey"
                                name="AdminApiKey"
+                               spellcheck="false"
                                required />
                     </td>
                 </tr>
@@ -138,7 +139,7 @@
                         <div class="tooltip">${Resource.msg('algolia.label.preference.custom.help', 'algolia', null)}</div>
                     </td>
                     <td class="table_detail w e s">
-                        <textarea id="AdditionalAttributes" name="AdditionalAttributes" rows="3" placeholder="${Resource.msg('algolia.label.util.optional', 'algolia', null)}">${pdict.algoliaData.getSetOfStrings('AdditionalAttributes')}</textarea>
+                        <textarea id="AdditionalAttributes" name="AdditionalAttributes" rows="3" spellcheck="false" placeholder="${Resource.msg('algolia.label.util.optional', 'algolia', null)}">${pdict.algoliaData.getSetOfStrings('AdditionalAttributes')}</textarea>
                     </td>
                 </tr>
 
@@ -188,7 +189,7 @@
                         <div class="tooltip">${Resource.msg('algolia.label.preference.indexprefix.help', 'algolia', null)}</div>
                     </td>
                     <td class="table_detail w e s">
-                        <input type="text" value="${pdict.algoliaData.getPreference('IndexPrefix') ? pdict.algoliaData.getPreference('IndexPrefix') : ''}" id="IndexPrefix" name="IndexPrefix" placeholder="${Resource.msg('algolia.label.util.optional', 'algolia', null)}"/>
+                        <input type="text" value="${pdict.algoliaData.getPreference('IndexPrefix') ? pdict.algoliaData.getPreference('IndexPrefix') : ''}" id="IndexPrefix" name="IndexPrefix" spellcheck="false" placeholder="${Resource.msg('algolia.label.util.optional', 'algolia', null)}"/>
                     </td>
                 </tr>
 
@@ -228,7 +229,7 @@
                     </td>
 
                     <td class="table_detail w e s">
-                        <input type="text" value="${!empty(attributeSlicedGroupingAttribute) ? attributeSlicedGroupingAttribute : ''}" id="AttributeSlicedRecordModel_GroupingAttribute" name="AttributeSlicedRecordModel_GroupingAttribute" placeholder="${Resource.msg('algolia.label.util.optional.onlyusedwithattributeslicedrecordmodel', 'algolia', null)}"/>
+                        <input type="text" value="${!empty(attributeSlicedGroupingAttribute) ? attributeSlicedGroupingAttribute : ''}" id="AttributeSlicedRecordModel_GroupingAttribute" name="AttributeSlicedRecordModel_GroupingAttribute" spellcheck="false" placeholder="${Resource.msg('algolia.label.util.optional.onlyusedwithattributeslicedrecordmodel', 'algolia', null)}"/>
                     </td>
                 </tr>
 
@@ -266,7 +267,7 @@
                         </isif>
                     </td>
                     <td class="table_detail w e s">
-                        <input type="text" value="${pdict.algoliaData.getPreference('AnalyticsRegion')}" id="AnalyticsRegion" name="AnalyticsRegion" placeholder="${Resource.msg('algolia.label.util.optional.onlyusedwithingestionapi', 'algolia', null)}" autocomplete="off"/>
+                        <input type="text" value="${pdict.algoliaData.getPreference('AnalyticsRegion')}" id="AnalyticsRegion" name="AnalyticsRegion" spellcheck="false" placeholder="${Resource.msg('algolia.label.util.optional.onlyusedwithingestionapi', 'algolia', null)}" autocomplete="off"/>
                     </td>
                 </tr>
 
@@ -278,7 +279,7 @@
                         <div class="tooltip">${Resource.msg('algolia.label.preference.locales.help', 'algolia', null)}</div>
                     </td>
                     <td class="table_detail w e s">
-                        <input type="text" value="${pdict.algoliaData.getSetOfStrings('LocalesForIndexing') ? pdict.algoliaData.getSetOfStrings('LocalesForIndexing') : ''}" id="LocalesForIndexing" name="LocalesForIndexing" placeholder="${Resource.msg('algolia.label.util.optional', 'algolia', null)}"/>
+                        <input type="text" value="${pdict.algoliaData.getSetOfStrings('LocalesForIndexing') ? pdict.algoliaData.getSetOfStrings('LocalesForIndexing') : ''}" id="LocalesForIndexing" name="LocalesForIndexing" spellcheck="false" placeholder="${Resource.msg('algolia.label.util.optional', 'algolia', null)}"/>
                     </td>
                 </tr>
 
@@ -330,6 +331,57 @@
                     </td>
                     <td class="table_detail w e s">
                         <input type="checkbox" ${pdict.algoliaData.getPreference('EnableContentSearch') ? "checked": ""} id="EnableContentSearch" name="EnableContentSearch" />
+                    </td>
+                </tr>
+
+                <iscomment> Algolia_CompositionIDs </iscomment>
+                <tr>
+                    <td class="table_detail w s" colspan="1">
+                        <isprint value="${Resource.msg('algolia.label.preference.compositionids', 'algolia', null)}" encoding="jshtml" />
+                        <i class="fa fa-info-circle dw-nc-text-info info-hover"></i>
+                        <div class="tooltip">${Resource.msg('algolia.label.preference.compositionids.help', 'algolia', null)}</div>
+                    </td>
+                    <td class="table_detail w e s">
+                        <iscomment>
+                            One drop-down per site locale with the single-feed compositions that target the locale's product index.
+                            A selected composition that isn't listed stays selectable, so that saving doesn't drop it.
+                        </iscomment>
+                        <div class="composition-choices">
+                            <isloop items="${pdict.compositionChoices}" var="compositionChoice">
+                                <div class="composition-choice">
+                                    <label for="CompositionID_${compositionChoice.locale}">${compositionChoice.locale}</label>
+                                    <select id="CompositionID_${compositionChoice.locale}" name="CompositionID_${compositionChoice.locale}">
+                                        <option value="">${Resource.msg('algolia.label.composition.none', 'algolia', null)}</option>
+                                        <isif condition="${compositionChoice.selectedUnlisted}">
+                                            <option value="${compositionChoice.selectedID}" selected>${compositionChoice.listed ? Resource.msgf('algolia.label.composition.unlisted', 'algolia', null, compositionChoice.selectedID) : compositionChoice.selectedID}</option>
+                                        </isif>
+                                        <isloop items="${compositionChoice.options}" var="compositionOption">
+                                            <option value="${compositionOption.id}" ${compositionOption.selected ? 'selected' : ''}>${compositionOption.label}</option>
+                                        </isloop>
+                                    </select>
+                                </div>
+                            </isloop>
+                        </div>
+                        <div class="composition-messages">
+                            <iscomment>
+                                an error without a per-locale result to show it on
+                            </iscomment>
+                            <isif condition="${empty(pdict.compositionCheck.lines) && !empty(pdict.errors.compositionErrorMessage)}">
+                                <div class="error-message red narrow">${pdict.errors.compositionErrorMessage}</div>
+                            </isif>
+                            <isif condition="${!empty(pdict.compositionListMessage)}">
+                                <div class="info-message info-blue narrow">${pdict.compositionListMessage}</div>
+                            </isif>
+                            <isif condition="${empty(pdict.compositionCheck.lines) && empty(pdict.errors.compositionErrorMessage) && !pdict.compositionsSelected}">
+                                <div class="info-message info-blue narrow">${Resource.msg('algolia.composition.status.disabled', 'algolia', null)}</div>
+                            </isif>
+                            <isloop items="${pdict.compositionCheck.lines}" var="compositionLine">
+                                <div class="composition-status narrow ${compositionLine.severity === 'ok' ? 'green' : (compositionLine.severity === 'error' ? 'red' : 'yellow')}">
+                                    <isif condition="${compositionLine.ok}">&#10003;<iselse/>&#10007;</isif>
+                                    ${compositionLine.text}
+                                </div>
+                            </isloop>
+                        </div>
                     </td>
                 </tr>
 
@@ -431,7 +483,7 @@
                             <td>${log.recordsToSend}</td>
                             <td>${log.recordsSent} / <span class="${log.recordsFailed !== '0' ? 'red' : ''}">${log.recordsFailed}</span></td>
                             <td>${log.chunksSent} / <span class="${log.chunksFailed !== '0' ? 'red' : ''}">${log.chunksFailed}</span></td>
-                            <td><span class="${log.error ? 'red narrow' : ''}">${log.error ? log.errorMessage : Resource.msg('algolia.label.noerror', 'algolia', null)}<span></td>
+                            <td><span class="${log.error ? 'red narrow' : ''}">${log.error ? log.errorMessage : Resource.msg('algolia.label.noerror', 'algolia', null)}</span></td>
                         </tr>
                     </isloop>
                 </tbody>
