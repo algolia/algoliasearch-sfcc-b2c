@@ -151,3 +151,32 @@ describe('parseInStockThreshold', () => {
         expect(BMHelper.parseInStockThreshold(rawValue)).toBeNull();
     });
 });
+
+describe('BMHelper.describeCompositionCheck', () => {
+    const Resource = require('dw/web/Resource');
+
+    beforeEach(() => {
+        Resource.msg = jest.fn((key) => `MSG:${key}`);
+        Resource.msgf = jest.fn((key, bundle, defaultValue, ...args) => `MSGF:${key}:${args.join(',')}`);
+    });
+
+    it('returns no lines without a check', () => {
+        expect(BMHelper.describeCompositionCheck(null)).toEqual({ lines: [] });
+    });
+
+    it('builds one status line per locale', () => {
+        const description = BMHelper.describeCompositionCheck({
+            locales: [
+                { locale: 'en_US', compositionID: 'comp1', status: 'ok', message: '' },
+                { locale: 'de_DE', compositionID: 'comp3', status: 'error', message: 'Composition comp3 wasn\'t found' },
+                { locale: 'it_IT', compositionID: 'comp4', status: 'unreachable', message: 'HTTP 500' },
+            ],
+        });
+
+        expect(description.lines).toEqual([
+            { ok: true, severity: 'ok', text: 'MSGF:algolia.composition.status.ok:en_US' },
+            { ok: false, severity: 'error', text: 'Composition comp3 wasn\'t found' },
+            { ok: false, severity: 'warning', text: 'MSGF:algolia.composition.status.unreachable:it_IT,HTTP 500' },
+        ]);
+    });
+});

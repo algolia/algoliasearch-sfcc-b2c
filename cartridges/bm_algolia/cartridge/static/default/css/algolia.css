@@ -3,7 +3,7 @@
 }
 
 table#algolia-bm-settings input[type=text] {
-    width: 28em;
+    width: 100%;
 }
 table#algolia-bm-settings input[type=text],
 table#algolia-bm-settings select,
@@ -27,12 +27,34 @@ table#algolia-bm-settings select {
     border: 1px solid #767676;
     border-radius: 4px;
 }
+/* full width, and as tall as their content */
 table#algolia-bm-settings textarea#AdditionalAttributes {
     field-sizing: content;
-    min-width: 28em;
-    max-width: 28em;
+    width: 100%;
     min-height: 1lh;
     resize: none;
+}
+/* one row per locale: the locale in a fixed column, the drop-down takes the rest */
+table#algolia-bm-settings .composition-choice {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+}
+table#algolia-bm-settings .composition-choice + .composition-choice {
+    margin-top: 4px;
+}
+table#algolia-bm-settings .composition-choice label {
+    flex: 0 0 6em;
+}
+table#algolia-bm-settings .composition-choice select {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+table#algolia-bm-settings .composition-messages {
+    margin-top: 4px;
+}
+table#algolia-bm-settings .composition-status + .composition-status {
+    margin-top: 4px;
 }
 table#algolia-bm-settings input[type=number] {
     width: 5em;
@@ -80,7 +102,7 @@ table#algolia-report-table, table#algolia-bm-settings {
 
 }
 table#algolia-bm-settings {
-    width: 55em;
+    width: 64em;
 }
 table#algolia-bm-settings td {
     padding: 5px;
@@ -118,6 +140,9 @@ table#algolia-report-table .cell-number {
 }
 .yellow {
     color: #f0ad4e;
+}
+.green {
+    color: #3c763d;
 }
 .narrow {
     font-family: 'Arial Narrow', Helvetica, Arial, Verdana, sans-serif;
