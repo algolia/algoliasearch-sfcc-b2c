@@ -102,16 +102,21 @@ function getCompositionChoices(locales, compositions, indexPrefix, compositionID
             return first.id < second.id ? -1 : (first.id > second.id ? 1 : 0);
         });
 
+        // prefixed keys, so that names such as "constructor" or "__proto__" don't
+        // resolve to Object.prototype members
+        const nameKey = function (name) {
+            return 'name:' + name;
+        };
         const nameCounts = {};
         matchingCompositions.forEach(function (composition) {
-            nameCounts[composition.name] = (nameCounts[composition.name] || 0) + 1;
+            nameCounts[nameKey(composition.name)] = (nameCounts[nameKey(composition.name)] || 0) + 1;
         });
 
         const selectedID = selectedIDs[locale] || '';
         const options = matchingCompositions.map(function (composition) {
             return {
                 id: composition.id,
-                label: nameCounts[composition.name] > 1 ? composition.name + ' (' + composition.id + ')' : composition.name,
+                label: nameCounts[nameKey(composition.name)] > 1 ? composition.name + ' (' + composition.id + ')' : composition.name,
                 selected: composition.id === selectedID,
             };
         });

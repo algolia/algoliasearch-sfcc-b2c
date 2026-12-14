@@ -152,6 +152,36 @@ describe('AlgoliaBM compositions', () => {
         expect(algoliaServiceHelper.listCompositions).not.toHaveBeenCalled();
     });
 
+    it('saves every setting inside one transaction', () => {
+        const Transaction = require('dw/system/Transaction');
+        const setters = [algoliaData.setPreference, algoliaData.setSetOfStrings, algoliaData.setSetOfStringFromArray];
+        const writesOutside = [];
+        let inTransaction = false;
+        const wrapSpy = jest.spyOn(Transaction, 'wrap').mockImplementation((callback) => {
+            inTransaction = true;
+            try {
+                return callback();
+            } finally {
+                inTransaction = false;
+            }
+        });
+        setters.forEach((setter) => setter.mockImplementation((id) => {
+            if (!inTransaction) writesOutside.push(id);
+        }));
+        global.request.httpParameterMap = createSettingsParameters({ CompositionID_en_US: 'comp1' });
+
+        try {
+            AlgoliaBM.HandleSettings();
+
+            expect(wrapSpy).toHaveBeenCalledTimes(1);
+            expect(algoliaData.setSetOfStringFromArray).toHaveBeenCalledWith('CompositionIDs', ['en_US:comp1']);
+            expect(writesOutside).toEqual([]);
+        } finally {
+            wrapSpy.mockRestore();
+            setters.forEach((setter) => setter.mockReset());
+        }
+    });
+
     it('saves nothing when a chosen composition fails the check', () => {
         algoliaServiceHelper.validateCompositions.mockReturnValue({ error: true, errorMessage: 'Composition comp1 wasn\'t found', locales: [] });
         global.request.httpParameterMap = createSettingsParameters({ CompositionID_en_US: 'comp1' });

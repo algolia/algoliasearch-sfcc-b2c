@@ -475,6 +475,15 @@ describe('algoliaServiceHelper composition checks', () => {
                 .toMatchObject({ statusCode: null, errorDetail: 'timeout' });
         });
 
+        it('logs a list request that throws', () => {
+            const algoliaLogger = require('*/cartridge/scripts/algolia/helper/jobHelper').getAlgoliaLogger();
+            mockService.call.mockImplementationOnce(() => { throw new Error('timeout'); });
+
+            algoliaServiceHelper.listCompositions(mockService, applicationID);
+
+            expect(algoliaLogger.warn).toHaveBeenCalledWith('listCompositions: page 0 threw: timeout');
+        });
+
         it('describes a failed request without an HTTP status by its message or its status', () => {
             mockService.call.mockReturnValueOnce({ ok: false, error: 0, errorMessage: 'Read timed out', status: 'ERROR' });
             expect(algoliaServiceHelper.listCompositions(mockService, applicationID).errorDetail).toBe('Read timed out');
@@ -520,6 +529,13 @@ describe('algoliaServiceHelper composition checks', () => {
 
         it('reports every locale as not enabled when listing returned 402', () => {
             const listing = listingOf([], { statusCode: 402, errorDetail: 'HTTP 402 ' });
+
+            expect(algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1' }, listing)[0])
+                .toMatchObject({ status: 'error', message: 'MSGF:algolia.error.composition.notenabled:en_US,comp1' });
+        });
+
+        it('reports the locale as not enabled when a later list page returned 402, even for a listed composition', () => {
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US')], { statusCode: 402, errorDetail: 'HTTP 402' });
 
             expect(algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1' }, listing)[0])
                 .toMatchObject({ status: 'error', message: 'MSGF:algolia.error.composition.notenabled:en_US,comp1' });
