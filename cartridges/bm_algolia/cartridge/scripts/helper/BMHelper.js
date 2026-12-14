@@ -94,7 +94,35 @@ function parseInStockThreshold(rawValue) {
     return threshold;
 }
 
+/**
+ * Builds the status lines the module shows for a composition check, one per locale under
+ * the Compositions field
+ * @param {Object|null} compositionCheck - { locales } with the locale results of
+ *     algoliaServiceHelper.checkCompositions or validateCompositions
+ * @returns {Object} { lines: Array<{ok, severity, text}> }, where severity is "ok",
+ *     "error" or "warning"
+ */
+function describeCompositionCheck(compositionCheck) {
+    const Resource = require('dw/web/Resource');
+    const lines = [];
+
+    ((compositionCheck && compositionCheck.locales) || []).forEach(function (result) {
+        if (result.status === 'error') {
+            lines.push({ ok: false, severity: 'error', text: result.message });
+        } else if (result.status === 'unreachable') {
+            lines.push({ ok: false, severity: 'warning', text: Resource.msgf('algolia.composition.status.unreachable', 'algolia', null, result.locale, result.message) });
+        } else {
+            lines.push({ ok: true, severity: 'ok', text: Resource.msgf('algolia.composition.status.ok', 'algolia', null, result.locale) });
+        }
+    });
+
+    return {
+        lines: lines,
+    };
+}
+
 module.exports = {
+    describeCompositionCheck: describeCompositionCheck,
     getLatestCOReportsByJob: getLatestCOReportsByJob,
     getJobBMLink: getJobBMLink,
     parseInStockThreshold: parseInStockThreshold,
