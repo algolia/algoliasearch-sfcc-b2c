@@ -5,6 +5,7 @@ var ISML = require('dw/template/ISML');
 var URLUtils = require('dw/web/URLUtils');
 var Logger = require('dw/system/Logger');
 var Resource = require('dw/web/Resource');
+const Transaction = require('dw/system/Transaction');
 
 var algoliaData = require('*/cartridge/scripts/algolia/lib/algoliaData');
 var algoliaIndexingService = require('*/cartridge/scripts/services/algoliaIndexingService');
@@ -273,29 +274,32 @@ function handleSettings() {
         }
 
         // If we get here, the check is fine or not applicable. Save settings:
-        algoliaData.setPreference('Enable', algoliaEnable);
-        algoliaData.setPreference('ApplicationID', applicationID);
-        algoliaData.setSetOfStrings('AdditionalAttributes', params.AdditionalAttributes.value);
-        algoliaData.setSetOfStringFromArray('ActiveData', selectedActiveData);
-        algoliaData.setPreference('InStockThreshold', inStockThreshold);
-        algoliaData.setPreference('SearchApiKey', searchApikey);
-        algoliaData.setPreference('AdminApiKey', adminApikey);
-        algoliaData.setPreference('IndexPrefix', indexPrefix);
-        algoliaData.setPreference('RecordModel', params.RecordModel.value);
-        algoliaData.setPreference('AttributeSlicedRecordModel_GroupingAttribute', algoliaAttributeSlicedRecordModel_GroupingAttribute);
-        algoliaData.setPreference('IndexingAPI', indexingAPI);
-        algoliaData.setPreference('AnalyticsRegion', analyticsRegion);
-        algoliaData.setSetOfStrings('LocalesForIndexing', params.LocalesForIndexing.value);
-        algoliaData.setSetOfStringFromArray('CompositionIDs', Object.keys(compositionIDsByLocale).map(function (locale) {
-            return locale + ':' + compositionIDsByLocale[locale];
-        }));
-        algoliaData.setPreference('EnableInsights', params.EnableInsights.submitted);
-        algoliaData.setPreference('EnableSSR', params.EnableSSR.submitted);
-        algoliaData.setPreference('EnableContentSearch', algoliaEnableContentSearch);
-        algoliaData.setPreference('EnableRecommend', algoliaEnableRecommend);
-        algoliaData.setPreference('EnablePricingLazyLoad', algoliaEnablePricingLazyLoad);
-        algoliaData.setPreference('IndexOutOfStock', params.IndexOutOfStock.submitted);
-        algoliaData.setPreference('EnableRealTimeInventoryHook', algoliaEnableRealTimeInventoryHook);
+        // one transaction, so that a failing write saves none of them instead of only part
+        Transaction.wrap(function () {
+            algoliaData.setPreference('Enable', algoliaEnable);
+            algoliaData.setPreference('ApplicationID', applicationID);
+            algoliaData.setSetOfStrings('AdditionalAttributes', params.AdditionalAttributes.value);
+            algoliaData.setSetOfStringFromArray('ActiveData', selectedActiveData);
+            algoliaData.setPreference('InStockThreshold', inStockThreshold);
+            algoliaData.setPreference('SearchApiKey', searchApikey);
+            algoliaData.setPreference('AdminApiKey', adminApikey);
+            algoliaData.setPreference('IndexPrefix', indexPrefix);
+            algoliaData.setPreference('RecordModel', params.RecordModel.value);
+            algoliaData.setPreference('AttributeSlicedRecordModel_GroupingAttribute', algoliaAttributeSlicedRecordModel_GroupingAttribute);
+            algoliaData.setPreference('IndexingAPI', indexingAPI);
+            algoliaData.setPreference('AnalyticsRegion', analyticsRegion);
+            algoliaData.setSetOfStrings('LocalesForIndexing', params.LocalesForIndexing.value);
+            algoliaData.setSetOfStringFromArray('CompositionIDs', Object.keys(compositionIDsByLocale).map(function (locale) {
+                return locale + ':' + compositionIDsByLocale[locale];
+            }));
+            algoliaData.setPreference('EnableInsights', params.EnableInsights.submitted);
+            algoliaData.setPreference('EnableSSR', params.EnableSSR.submitted);
+            algoliaData.setPreference('EnableContentSearch', algoliaEnableContentSearch);
+            algoliaData.setPreference('EnableRecommend', algoliaEnableRecommend);
+            algoliaData.setPreference('EnablePricingLazyLoad', algoliaEnablePricingLazyLoad);
+            algoliaData.setPreference('IndexOutOfStock', params.IndexOutOfStock.submitted);
+            algoliaData.setPreference('EnableRealTimeInventoryHook', algoliaEnableRealTimeInventoryHook);
+        });
     } catch (error) {
         Logger.error(error);
         pdictValues.errors.errorMessage = error.message;

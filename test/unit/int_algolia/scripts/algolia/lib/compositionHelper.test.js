@@ -49,6 +49,23 @@ describe('compositionHelper.getCompositionChoices', () => {
         expect(choices[0].options.map((option) => option.label)).toEqual(['Listing (comp1)', 'Listing (comp2)']);
     });
 
+    it('adds the ID to shared names that Object.prototype also has', () => {
+        const prototypeNames = [
+            singleFeed('comp1', '__proto__', 'prefix__products__en_US'),
+            singleFeed('comp2', '__proto__', 'prefix__products__en_US'),
+            singleFeed('comp3', 'constructor', 'prefix__products__en_US'),
+            singleFeed('comp4', 'constructor', 'prefix__products__en_US'),
+            singleFeed('comp5', 'toString', 'prefix__products__en_US'),
+            singleFeed('comp6', 'toString', 'prefix__products__en_US'),
+        ];
+
+        const choices = compositionHelper.getCompositionChoices(['en_US'], prototypeNames, 'prefix', {});
+
+        expect(choices[0].options.map((option) => option.label)).toEqual([
+            '__proto__ (comp1)', '__proto__ (comp2)', 'constructor (comp3)', 'constructor (comp4)', 'toString (comp5)', 'toString (comp6)',
+        ]);
+    });
+
     it('labels a composition without a name with its ID', () => {
         const choices = compositionHelper.getCompositionChoices(['en_US'], [singleFeed('comp1', '', 'prefix__products__en_US')], 'prefix', {});
 

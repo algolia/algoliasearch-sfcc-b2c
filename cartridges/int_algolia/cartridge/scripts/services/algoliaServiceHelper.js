@@ -277,6 +277,7 @@ function listCompositions(service, applicationID) {
     const compositionsByID = {};
     let page = 0;
     let nbPages = 1;
+
     while (page < nbPages && page < MAX_COMPOSITION_PAGES) {
         let response;
         try {
@@ -285,14 +286,16 @@ function listCompositions(service, applicationID) {
                 url: 'https://' + applicationID + '.algolia.net/1/compositions?hitsPerPage=' + COMPOSITIONS_PER_PAGE + '&page=' + page
             });
         } catch (err) {
-            return { compositionsByID: compositionsByID, statusCode: null, errorDetail: (err && err.message) || String(err), complete: true };
+            let exceptionMessage = (err && err.message) || String(err);
+            logger.warn('listCompositions: page ' + page + ' threw: ' + exceptionMessage);
+            return { compositionsByID: compositionsByID, statusCode: null, errorDetail: exceptionMessage, complete: true };
         }
 
         if (!response || !response.ok) {
-            const statusCode = response && response.error;
+            let statusCode = response && response.error;
             // 402: the application doesn't have the Composition API, which the Business
             // Manager module states on every page load, so it isn't logged
-            const errorDetail = describeFailedCall(response);
+            let errorDetail = describeFailedCall(response);
             if (statusCode !== 402) {
                 logger.warn('listCompositions: page ' + page + ' -> ' + errorDetail);
             }
@@ -304,7 +307,7 @@ function listCompositions(service, applicationID) {
             };
         }
 
-        const body = (response.object && response.object.body) || {};
+        let body = (response.object && response.object.body) || {};
         (body.items || []).forEach(function (composition) {
             compositionsByID[composition.objectID] = composition;
         });
@@ -344,12 +347,17 @@ function checkCompositions(indexPrefix, compositionIDsByLocale, compositionListi
         const compositionID = compositionIDsByLocale[locale];
         const result = { locale: locale, compositionID: compositionID, status: 'ok', message: '' };
 
+        // the Composition API is enabled for the whole application, so a 402 on any list
+        // page applies to every locale, even to a composition listed on an earlier page
+        if (compositionListing.statusCode === 402) {
+            result.status = 'error';
+            result.message = Resource.msgf(COMPOSITION_ERROR_MESSAGE_KEYS[402], 'algolia', null, locale, compositionID);
+            return result;
+        }
+
         const composition = compositionListing.compositionsByID[compositionID];
         if (!composition) {
-            if (compositionListing.statusCode === 402) {
-                result.status = 'error';
-                result.message = Resource.msgf(COMPOSITION_ERROR_MESSAGE_KEYS[402], 'algolia', null, locale, compositionID);
-            } else if (compositionListing.errorDetail) {
+            if (compositionListing.errorDetail) {
                 result.status = 'unreachable';
                 result.message = compositionListing.errorDetail;
             } else if (!compositionListing.complete) {
