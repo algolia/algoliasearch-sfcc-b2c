@@ -248,6 +248,15 @@ This preference is only used with the "Attribute-sliced" record model.</descript
                 <externally-managed-flag>false</externally-managed-flag>
             </attribute-definition>
 
+            <attribute-definition attribute-id="Algolia_CompositionIDs">
+                <display-name xml:lang="x-default">Composition IDs</display-name>
+                <description xml:lang="x-default">One "locale:compositionID" entry per locale whose SFRA search, category and collection pages query an Algolia composition instead of the products index, for example "en_US:comp1739805328535___mysite__products__en_US". Locales without an entry query the products index.</description>
+                <type>set-of-string</type>
+                <mandatory-flag>false</mandatory-flag>
+                <externally-managed-flag>false</externally-managed-flag>
+            </attribute-definition>
+
+
             <attribute-definition attribute-id="Algolia_Enable">
                 <display-name xml:lang="x-default">Enable Algolia frontend cartridge</display-name>
                 <description xml:lang="x-default">Enable the SFRA or SiteGenesis cartridge on your Storefront</description>
@@ -331,6 +340,7 @@ This preference is only used with the "Attribute-sliced" record model.</descript
                 <attribute attribute-id="Algolia_EnableInsights"/>
                 <attribute attribute-id="Algolia_EnableSSR"/>
                 <attribute attribute-id="Algolia_EnableContentSearch"/>
+                <attribute attribute-id="Algolia_CompositionIDs"/>
                 <attribute attribute-id="Algolia_EnableRecommend"/>
                 <attribute attribute-id="Algolia_EnablePricingLazyLoad"/>
                 <attribute attribute-id="Algolia_IndexOutOfStock"/>
