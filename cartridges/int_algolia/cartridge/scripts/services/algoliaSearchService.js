@@ -95,5 +95,42 @@ function getCompositionService(applicationID, searchAPIKey, compositionID) {
     });
 }
 
+/**
+ * Read-only service for Business Manager checks that run on page load. It reuses the
+ * "algolia.http.search" service definition for its 1000 ms timeout, so a slow or
+ * unreachable Algolia delays the page by at most a second per request. It's called with the
+ * same { method, url } parameters as the indexing service.
+ * @param {string} applicationID - Algolia application ID
+ * @param {string} apiKey - API key with the ACL the requests need
+ * @returns {dw.svc.HTTPService|null} - HTTPService object, or null if a parameter is empty
+ */
+function getReadService(applicationID, apiKey) {
+    if (empty(applicationID) || empty(apiKey)) return null;
+
+    return LocalServiceRegistry.createService('algolia.http.search', {
+        createRequest: function (service, parameters) {
+            service.setRequestMethod(parameters.method || 'GET');
+            service.setURL(parameters.url);
+            service.addHeader('Content-Type', 'application/json; charset=UTF-8');
+            service.addHeader('X-Algolia-Application-Id', applicationID);
+            service.addHeader('X-Algolia-API-Key', apiKey);
+            service.addHeader('x-algolia-agent', 'Algolia Salesforce B2C v' + version + '; Business Manager');
+            return parameters.body ? JSON.stringify(parameters.body) : null;
+        },
+        parseResponse: function (service, response) {
+            // only called for HTTP 2xx status codes, everything else is error-handled
+            return {
+                body: JSON.parse(response.text),
+                headers: response.responseHeaders,
+                statusCode: response.statusCode,
+            }
+        },
+        filterLogMessage: function (message) {
+            return message;
+        },
+    });
+}
+
 module.exports.getService = getService;
 module.exports.getCompositionService = getCompositionService;
+module.exports.getReadService = getReadService;
