@@ -5,6 +5,7 @@ var Transaction = require('dw/system/Transaction');
 var System = require('dw/system/System');
 var URLUtils = require('dw/web/URLUtils');
 var Resource = require('dw/web/Resource');
+const compositionHelper = require('*/cartridge/scripts/algolia/lib/compositionHelper');
 
 const version = require('*/algoliaconfig').version;
 
@@ -28,6 +29,7 @@ const clientSideData = {
     "categoriesIndex": calculateIndexName('categories'),
     "contentsIndex": calculateIndexName('contents'),
     "recordModel": getPreference('RecordModel'),
+    "compositionID": getCompositionID(),
     "priceEndpoint": URLUtils.url('Algolia-Price').toString(),
     "quickViewUrlBase": URLUtils.url('Product-ShowQuickView').toString(),
     "strings": {
@@ -93,6 +95,7 @@ const clientSideData = {
 //   EnableContentSearch                          ║ Enable/disable Algolia Content Search                    ║ boolean
 //   EnableRecommend                              ║ Enable/disable Algolia Recommends                        ║ boolean
 //   EnablePricingLazyLoad                        ║ If enabled, prices are fetched on search result display  ║ boolean
+//   CompositionIDs                               ║ Composition per locale for SFRA listing pages            ║ set-of-string
 //  ══════════════════════════════════════════════╩══════════════════════════════════════════════════════════╩════════════════════
 //
 //  Example:
@@ -149,6 +152,17 @@ function getSetOfArray(id) {
 function getSetOfStrings(id) {
     let values = currentSite.getCustomPreferenceValue('Algolia_' + id);
     return values && values.length ? values.join(', ') : '';
+}
+
+/**
+ * Returns the composition ID configured for a locale in Algolia_CompositionIDs.
+ * An empty string means the locale queries the products index.
+ * @param {string} [locale] - locale ID, defaults to the request locale
+ * @returns {string} composition ID, or an empty string if the locale has no entry
+ */
+function getCompositionID(locale) {
+    const parsedEntries = compositionHelper.parseCompositionEntries(getSetOfArray('CompositionIDs'));
+    return parsedEntries.compositionIDsByLocale[locale || request.getLocale()] || '';
 }
 
 /**
@@ -316,6 +330,7 @@ module.exports = {
     getInstanceHostName: getInstanceHostName,
     getIndexPrefix: getIndexPrefix,
     calculateIndexName: calculateIndexName,
+    getCompositionID: getCompositionID,
     getCurrentSite: getCurrentSite,
     csvStringToArray: csvStringToArray,
     CATEGORIES_SEPARATOR: CATEGORIES_SEPARATOR,

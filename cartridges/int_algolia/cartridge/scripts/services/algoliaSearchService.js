@@ -51,4 +51,49 @@ function getService(indexType) {
     return searchService;
 }
 
+/**
+ * Composition API service. It reuses the "algolia.http.search" service definition and
+ * keeps only the scheme and host of its credential URL, replacing the path with the run
+ * endpoint of the given composition, so that no service or credential has to be imported.
+ * @param {string} applicationID - Algolia application ID
+ * @param {string} searchAPIKey - Algolia search API key
+ * @param {string} compositionID - composition to run
+ * @returns {dw.svc.HTTPService|null} - HTTPService object, or null if a parameter is empty
+ */
+function getCompositionService(applicationID, searchAPIKey, compositionID) {
+    if (empty(applicationID) || empty(searchAPIKey) || empty(compositionID)) return null;
+
+    return LocalServiceRegistry.createService('algolia.http.search', {
+        createRequest: function (service, requestBody) {
+            // credential URL is "https://{{applicationID}}-dsn.algolia.net/1/indexes/{{indexName}}/query"
+            const credentialURL = service.getURL().replace('{{applicationID}}', applicationID);
+            const pathStart = credentialURL.indexOf('/1/');
+            const baseURL = pathStart > -1 ? credentialURL.substring(0, pathStart) : credentialURL;
+            service.setURL(baseURL + '/1/compositions/' + encodeURIComponent(compositionID) + '/run');
+            service.setRequestMethod('POST');
+
+            service.addHeader('Content-Type', 'application/json; charset=UTF-8');
+            service.addHeader('X-Algolia-Application-Id', applicationID);
+            service.addHeader('X-Algolia-API-Key', searchAPIKey);
+            service.addHeader('x-algolia-agent', 'Algolia Salesforce B2C (SFRA) SSR v' + version);
+
+            // the Composition API takes "params" as an object, unlike the URL-encoded
+            // string that getService sends to the index query endpoint
+            return JSON.stringify(requestBody);
+        },
+        parseResponse: function (service, response) {
+            // only called for HTTP 2xx status codes, everything else is error-handled
+            return {
+                body: JSON.parse(response.text),
+                headers: response.responseHeaders,
+                statusCode: response.statusCode,
+            }
+        },
+        filterLogMessage: function (message) {
+            return message;
+        },
+    });
+}
+
 module.exports.getService = getService;
+module.exports.getCompositionService = getCompositionService;
