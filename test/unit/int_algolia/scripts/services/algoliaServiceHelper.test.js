@@ -409,6 +409,11 @@ describe('algoliaServiceHelper composition checks', () => {
     const applicationID = 'myTestAppId';
     const searchApiKey = 'searchKey';
     const indexPrefix = 'myPrefix';
+    const currencies = ['USD', 'EUR'];
+    const priceSorting = {
+        price_USD_asc: 'myPrefix__products__en_US__price_USD_asc',
+        price_USD_desc: 'myPrefix__products__en_US__price_USD_desc',
+    };
     const listURL = (page) => `https://myTestAppId.algolia.net/1/compositions?hitsPerPage=100&page=${page}`;
     let mockService;
     let mockCompositionService;
@@ -416,9 +421,10 @@ describe('algoliaServiceHelper composition checks', () => {
     // Merchandising Studio sets the InstantSearch highlight tags on the compositions it
     // creates
     const studioHighlightTags = { highlightPreTag: '__ais-highlight__', highlightPostTag: '__/ais-highlight__' };
-    const composition = (objectID, indexName, params) => ({
+    const composition = (objectID, indexName, sortingStrategy, params) => ({
         objectID,
         behavior: { injection: { main: { source: { search: { index: indexName, params: params || studioHighlightTags } } } } },
+        sortingStrategy,
     });
     const listPage = (items, nbPages) => ({ ok: true, object: { body: { items, nbPages: nbPages || 1, page: 0, hitsPerPage: 100, nbHits: items.length } } });
     // a listCompositions result, as the Business Manager module passes it to the checks
@@ -428,6 +434,11 @@ describe('algoliaServiceHelper composition checks', () => {
         errorDetail: '',
         complete: true,
     }, overrides);
+    // the locale index only has USD replicas, so EUR needs no Sort-By options
+    const usdReplicas = {
+        ok: true,
+        object: { body: { replicas: ['myPrefix__products__en_US__price_USD_asc', 'virtual(myPrefix__products__en_US__price_USD_desc)'] } },
+    };
 
     beforeEach(() => {
         mockService = { call: jest.fn() };
@@ -494,77 +505,124 @@ describe('algoliaServiceHelper composition checks', () => {
     });
 
     describe('checkCompositions', () => {
-        it('accepts a single-feed composition on the locale\'s product index that sets the highlight tags', () => {
-            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US'), composition('other', 'unrelated')]);
+        it('checks against the listing and reads each main index\'s settings', () => {
+            mockService.call.mockReturnValueOnce(usdReplicas);
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', priceSorting), composition('other', 'unrelated')]);
 
-            expect(algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1' }, listing)).toEqual([
-                { locale: 'en_US', compositionID: 'comp1', status: 'ok', message: '' },
+            const results = algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1' }, currencies, listing);
+
+            expect(results).toEqual([{
+                locale: 'en_US',
+                compositionID: 'comp1',
+                status: 'ok',
+                message: '',
+                sortOptions: priceSortingAsOptions(),
+            }]);
+            expect(mockService.call).toHaveBeenCalledWith({ method: 'GET', url: 'https://myTestAppId.algolia.net/1/indexes/myPrefix__products__en_US/settings' });
+            expect(mockService.call).toHaveBeenCalledTimes(1);
+        });
+
+        it('reports misnamed and missing Sort-By options', () => {
+            mockService.call.mockReturnValueOnce(usdReplicas);
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', { 'Price ascending': 'myPrefix__products__en_US__price_USD_asc' })]);
+
+            const results = algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1' }, currencies, listing);
+
+            expect(results[0].status).toBe('ok');
+            expect(results[0].sortOptions.map((sortOption) => sortOption.label + ':' + sortOption.status))
+                .toEqual(['Price ascending:rename', 'price_USD_desc:missing']);
+        });
+
+        it('leaves the sort options unchecked and logs once when the index settings can\'t be read', () => {
+            const algoliaLogger = require('*/cartridge/scripts/algolia/helper/jobHelper').getAlgoliaLogger();
+            algoliaLogger.warn.mockClear();
+            mockService.call
+                .mockReturnValueOnce({ ok: false, error: 500 })
+                .mockImplementationOnce(() => { throw new Error('timeout'); });
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', priceSorting), composition('comp2', 'myPrefix__products__fr_FR', priceSorting)]);
+
+            const results = algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1', fr_FR: 'comp2' }, currencies, listing);
+
+            expect(results.map((result) => result.status + ':' + result.sortOptions)).toEqual(['ok:null', 'ok:null']);
+            expect(algoliaLogger.warn.mock.calls).toEqual([
+                ['checkCompositions: reading the settings of myPrefix__products__en_US -> HTTP 500, sort options not checked'],
+                ['checkCompositions: reading the settings of myPrefix__products__fr_FR threw, sort options not checked: timeout'],
             ]);
         });
 
         it('reports an unknown composition and a composition on another index', () => {
             const listing = listingOf([composition('comp2', 'myPrefix__products__default')]);
 
-            const results = algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1', fr_FR: 'comp2' }, listing);
+            const results = algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1', fr_FR: 'comp2' }, currencies, listing);
 
             expect(results).toEqual([
-                { locale: 'en_US', compositionID: 'comp1', status: 'error', message: 'MSGF:algolia.error.composition.notfound:en_US,comp1' },
-                { locale: 'fr_FR', compositionID: 'comp2', status: 'error', message: 'MSGF:algolia.error.composition.index:fr_FR,comp2,myPrefix__products__default,myPrefix__products__fr_FR' },
+                { locale: 'en_US', compositionID: 'comp1', status: 'error', message: 'MSGF:algolia.error.composition.notfound:en_US,comp1', sortOptions: null },
+                { locale: 'fr_FR', compositionID: 'comp2', status: 'error', message: 'MSGF:algolia.error.composition.index:fr_FR,comp2,myPrefix__products__default,myPrefix__products__fr_FR', sortOptions: null },
             ]);
+            expect(mockService.call).not.toHaveBeenCalled();
         });
 
         it('reports a composition without the InstantSearch highlight tags', () => {
-            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', {})]);
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', priceSorting, {})]);
 
-            expect(algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1' }, listing)[0])
-                .toMatchObject({ status: 'error', message: 'MSGF:algolia.error.composition.highlighttags:en_US,comp1' });
+            const results = algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1' }, currencies, listing);
+
+            expect(results[0]).toMatchObject({ status: 'error', message: 'MSGF:algolia.error.composition.highlighttags:en_US,comp1', sortOptions: null });
+            expect(mockService.call).not.toHaveBeenCalled();
         });
 
         it('reports a multifeed composition', () => {
             const listing = listingOf([{ objectID: 'comp1', behavior: { multifeed: { feeds: {} } } }]);
 
-            expect(algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1' }, listing)[0])
-                .toMatchObject({ status: 'error', message: 'MSGF:algolia.error.composition.multifeed:en_US,comp1' });
+            const results = algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1' }, currencies, listing);
+
+            expect(results[0]).toMatchObject({ status: 'error', message: 'MSGF:algolia.error.composition.multifeed:en_US,comp1', sortOptions: null });
+            expect(mockService.call).not.toHaveBeenCalled();
         });
 
         it('reports every locale as not enabled when listing returned 402', () => {
             const listing = listingOf([], { statusCode: 402, errorDetail: 'HTTP 402 ' });
 
-            expect(algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1' }, listing)[0])
-                .toMatchObject({ status: 'error', message: 'MSGF:algolia.error.composition.notenabled:en_US,comp1' });
+            const results = algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1' }, currencies, listing);
+
+            expect(results[0]).toMatchObject({ status: 'error', message: 'MSGF:algolia.error.composition.notenabled:en_US,comp1' });
         });
 
         it('reports the locale as not enabled when a later list page returned 402, even for a listed composition', () => {
-            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US')], { statusCode: 402, errorDetail: 'HTTP 402' });
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', priceSorting)], { statusCode: 402, errorDetail: 'HTTP 402' });
 
-            expect(algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1' }, listing)[0])
+            expect(algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1' }, currencies, listing)[0])
                 .toMatchObject({ status: 'error', message: 'MSGF:algolia.error.composition.notenabled:en_US,comp1' });
+            expect(mockService.call).not.toHaveBeenCalled();
         });
 
         it('marks every locale as unreachable when listing failed', () => {
             const listing = listingOf([], { statusCode: 500, errorDetail: 'HTTP 500 Internal error' });
 
-            expect(algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1' }, listing)[0])
+            expect(algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1' }, currencies, listing)[0])
                 .toMatchObject({ status: 'unreachable', message: 'HTTP 500 Internal error' });
         });
 
         it('doesn\'t call a composition unknown when the page limit stopped the listing', () => {
             const listing = listingOf([composition('other', 'unrelated')], { complete: false });
 
-            expect(algoliaServiceHelper.checkCompositions(indexPrefix, { en_US: 'comp1' }, listing)[0])
-                .toMatchObject({ status: 'unreachable', message: 'MSGF:algolia.composition.status.notlisted:1000' });
+            const results = algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, { en_US: 'comp1' }, currencies, listing);
+
+            expect(results[0]).toMatchObject({ status: 'unreachable', message: 'MSGF:algolia.composition.status.notlisted:1000' });
         });
 
-        it('returns no results without entries', () => {
-            expect(algoliaServiceHelper.checkCompositions(indexPrefix, {}, listingOf([]))).toEqual([]);
+        it('returns no results and sends no request without entries', () => {
+            expect(algoliaServiceHelper.checkCompositions(mockService, applicationID, indexPrefix, {}, currencies, listingOf([]))).toEqual([]);
+            expect(mockService.call).not.toHaveBeenCalled();
         });
     });
 
     describe('validateCompositions', () => {
         it('passes when the check passes and the composition answers the search key', () => {
-            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US')]);
+            mockService.call.mockReturnValueOnce(usdReplicas);
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', priceSorting)]);
 
-            const result = algoliaServiceHelper.validateCompositions(applicationID, searchApiKey, indexPrefix, { en_US: 'comp1' }, listing);
+            const result = algoliaServiceHelper.validateCompositions(mockService, applicationID, searchApiKey, indexPrefix, { en_US: 'comp1' }, currencies, listing);
 
             expect(result.error).toBe(false);
             expect(result.errorMessage).toBe('');
@@ -576,50 +634,58 @@ describe('algoliaServiceHelper composition checks', () => {
         });
 
         it('blocks on the errors of the check and skips their run request', () => {
-            const result = algoliaServiceHelper.validateCompositions(applicationID, searchApiKey, indexPrefix, { en_US: 'comp1' }, listingOf([]));
+            const result = algoliaServiceHelper.validateCompositions(mockService, applicationID, searchApiKey, indexPrefix, { en_US: 'comp1' }, currencies, listingOf([]));
 
             expect(result.error).toBe(true);
             expect(result.errorMessage).toBe('MSGF:algolia.error.composition.notfound:en_US,comp1');
             expect(mockCompositionService.call).not.toHaveBeenCalled();
         });
 
-        it('doesn\'t block when listing fails', () => {
-            const failedListing = listingOf([], { statusCode: 500, errorDetail: 'HTTP 500 ' });
+        it('doesn\'t block on Sort-By options or when listing fails', () => {
+            mockService.call.mockReturnValueOnce(usdReplicas);
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', {})]);
+            expect(algoliaServiceHelper.validateCompositions(mockService, applicationID, searchApiKey, indexPrefix, { en_US: 'comp1' }, currencies, listing).error).toBe(false);
 
-            expect(algoliaServiceHelper.validateCompositions(applicationID, searchApiKey, indexPrefix, { en_US: 'comp1' }, failedListing).error).toBe(false);
+            const failedListing = listingOf([], { statusCode: 500, errorDetail: 'HTTP 500 ' });
+            expect(algoliaServiceHelper.validateCompositions(mockService, applicationID, searchApiKey, indexPrefix, { en_US: 'comp1' }, currencies, failedListing).error).toBe(false);
         });
 
         it.each([
             [403, 'algolia.error.composition.forbidden'],
             [402, 'algolia.error.composition.notenabled'],
         ])('blocks when the run request with the search key returns %i', (statusCode, messageKey) => {
+            mockService.call.mockReturnValueOnce(usdReplicas);
             mockCompositionService.call.mockReturnValue({ ok: false, error: statusCode });
-            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US')]);
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', priceSorting)]);
 
-            const result = algoliaServiceHelper.validateCompositions(applicationID, searchApiKey, indexPrefix, { en_US: 'comp1' }, listing);
+            const result = algoliaServiceHelper.validateCompositions(mockService, applicationID, searchApiKey, indexPrefix, { en_US: 'comp1' }, currencies, listing);
 
             expect(result.error).toBe(true);
             expect(result.errorMessage).toBe(`MSGF:${messageKey}:en_US,comp1`);
-            expect(result.locales[0]).toMatchObject({ status: 'error' });
+            expect(result.locales[0]).toMatchObject({ status: 'error', sortOptions: priceSortingAsOptions() });
         });
 
         it('marks the locale as unchecked without blocking when there is no search API key', () => {
+            mockService.call.mockReturnValueOnce(usdReplicas);
             algoliaSearchService.getCompositionService.mockReturnValueOnce(null);
-            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US')]);
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', priceSorting)]);
 
-            const result = algoliaServiceHelper.validateCompositions(applicationID, '', indexPrefix, { en_US: 'comp1' }, listing);
+            const result = algoliaServiceHelper.validateCompositions(mockService, applicationID, '', indexPrefix, { en_US: 'comp1' }, currencies, listing);
 
             expect(result.error).toBe(false);
             expect(result.locales[0]).toMatchObject({ status: 'unreachable', message: 'MSG:algolia.composition.status.nosearchkey' });
         });
 
         it('marks the locale as unreachable without blocking on other run statuses and on exceptions', () => {
-            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US'), composition('comp2', 'myPrefix__products__fr_FR')]);
+            mockService.call
+                .mockReturnValueOnce(usdReplicas)
+                .mockReturnValueOnce({ ok: true, object: { body: {} } });
+            const listing = listingOf([composition('comp1', 'myPrefix__products__en_US', priceSorting), composition('comp2', 'myPrefix__products__fr_FR', {})]);
             mockCompositionService.call
                 .mockReturnValueOnce({ ok: false, error: 503, errorMessage: 'Unavailable' })
                 .mockImplementationOnce(() => { throw new Error('timeout'); });
 
-            const result = algoliaServiceHelper.validateCompositions(applicationID, searchApiKey, indexPrefix, { en_US: 'comp1', fr_FR: 'comp2' }, listing);
+            const result = algoliaServiceHelper.validateCompositions(mockService, applicationID, searchApiKey, indexPrefix, { en_US: 'comp1', fr_FR: 'comp2' }, currencies, listing);
 
             expect(result.error).toBe(false);
             expect(result.locales.map((localeResult) => localeResult.locale + ':' + localeResult.status + ':' + localeResult.message)).toEqual([
@@ -628,4 +694,14 @@ describe('algoliaServiceHelper composition checks', () => {
             ]);
         });
     });
+
+    /**
+     * @returns {Array<Object>} the checkSortingStrategy result for priceSorting
+     */
+    function priceSortingAsOptions() {
+        return [
+            { label: 'price_USD_asc', replicaName: 'myPrefix__products__en_US__price_USD_asc', replicaSuffix: 'price_USD_asc', status: 'ok' },
+            { label: 'price_USD_desc', replicaName: 'myPrefix__products__en_US__price_USD_desc', replicaSuffix: 'price_USD_desc', status: 'ok' },
+        ];
+    }
 });

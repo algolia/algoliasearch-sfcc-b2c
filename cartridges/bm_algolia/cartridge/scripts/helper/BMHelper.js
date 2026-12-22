@@ -95,29 +95,74 @@ function parseInStockThreshold(rawValue) {
 }
 
 /**
- * Builds the status lines the module shows for a composition check, one per locale under
- * the Compositions field
+ * Builds what the module shows for a composition check: one status line per locale under
+ * the Compositions field, and one row per Sort-By option for the sort options dialog
  * @param {Object|null} compositionCheck - { locales } with the locale results of
  *     algoliaServiceHelper.checkCompositions or validateCompositions
- * @returns {Object} { lines: Array<{ok, severity, text}> }, where severity is "ok",
- *     "error" or "warning"
+ * @returns {Object} { lines: Array<{ok, severity, text}>,
+ *     rows: Array<{locale, label, replicaName, replicaSuffix, ok, statusText,
+ *     codeValue}> }, where severity is "ok", "error" or "warning", and codeValue is the
+ *     Sort-By option name or source replica to copy into Merchandising Studio, or an
+ *     empty string
  */
 function describeCompositionCheck(compositionCheck) {
     const Resource = require('dw/web/Resource');
     const lines = [];
+    const rows = [];
 
     ((compositionCheck && compositionCheck.locales) || []).forEach(function (result) {
+        const sortOptions = result.sortOptions;
+        const issueCount = (sortOptions || []).filter(function (sortOption) {
+            return sortOption.status === 'replica' || sortOption.status === 'rename' || sortOption.status === 'missing';
+        }).length;
+
         if (result.status === 'error') {
             lines.push({ ok: false, severity: 'error', text: result.message });
         } else if (result.status === 'unreachable') {
             lines.push({ ok: false, severity: 'warning', text: Resource.msgf('algolia.composition.status.unreachable', 'algolia', null, result.locale, result.message) });
+        } else if (!sortOptions) {
+            lines.push({ ok: false, severity: 'warning', text: Resource.msgf('algolia.composition.status.sortingunchecked', 'algolia', null, result.locale) });
+        } else if (issueCount > 0) {
+            lines.push({ ok: false, severity: 'warning', text: Resource.msgf('algolia.composition.status.sorting', 'algolia', null, result.locale, issueCount) });
         } else {
             lines.push({ ok: true, severity: 'ok', text: Resource.msgf('algolia.composition.status.ok', 'algolia', null, result.locale) });
         }
+
+        (sortOptions || []).forEach(function (sortOption) {
+            let statusText;
+            let codeValue = '';
+            if (sortOption.status === 'ok') {
+                statusText = Resource.msg('algolia.composition.sortoption.ok', 'algolia', null);
+            } else if (sortOption.status === 'replica') {
+                // the dialog shows replicas without the main index prefix, so the replica
+                // to select shows as the label
+                statusText = Resource.msg('algolia.composition.sortoption.replica', 'algolia', null);
+                codeValue = sortOption.label;
+            } else if (sortOption.status === 'rename') {
+                statusText = Resource.msg('algolia.composition.sortoption.rename', 'algolia', null);
+                codeValue = sortOption.expectedLabel;
+            } else if (sortOption.status === 'missing') {
+                statusText = Resource.msg('algolia.composition.sortoption.missing', 'algolia', null);
+                codeValue = sortOption.label;
+            } else {
+                statusText = Resource.msg('algolia.composition.sortoption.unused', 'algolia', null);
+            }
+            rows.push({
+                locale: result.locale,
+                // a missing option has no display name yet, only the label it should have
+                label: sortOption.status === 'missing' ? '' : sortOption.label,
+                replicaName: sortOption.replicaName || '',
+                replicaSuffix: sortOption.replicaSuffix || '',
+                ok: sortOption.status === 'ok',
+                statusText: statusText,
+                codeValue: codeValue,
+            });
+        });
     });
 
     return {
         lines: lines,
+        rows: rows,
     };
 }
 

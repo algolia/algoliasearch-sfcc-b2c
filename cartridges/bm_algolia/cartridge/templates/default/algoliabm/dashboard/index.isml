@@ -362,26 +362,78 @@
                                 </div>
                             </isloop>
                         </div>
-                        <div class="composition-messages">
-                            <iscomment>
-                                an error without a per-locale result to show it on
-                            </iscomment>
-                            <isif condition="${empty(pdict.compositionCheck.lines) && !empty(pdict.errors.compositionErrorMessage)}">
-                                <div class="error-message red narrow">${pdict.errors.compositionErrorMessage}</div>
-                            </isif>
-                            <isif condition="${!empty(pdict.compositionListMessage)}">
-                                <div class="info-message info-blue narrow">${pdict.compositionListMessage}</div>
-                            </isif>
-                            <isif condition="${empty(pdict.compositionCheck.lines) && empty(pdict.errors.compositionErrorMessage) && !pdict.compositionsSelected}">
-                                <div class="info-message info-blue narrow">${Resource.msg('algolia.composition.status.disabled', 'algolia', null)}</div>
-                            </isif>
-                            <isloop items="${pdict.compositionCheck.lines}" var="compositionLine">
-                                <div class="composition-status narrow ${compositionLine.severity === 'ok' ? 'green' : (compositionLine.severity === 'error' ? 'red' : 'yellow')}">
-                                    <isif condition="${compositionLine.ok}">&#10003;<iselse/>&#10007;</isif>
-                                    ${compositionLine.text}
-                                </div>
-                            </isloop>
+                        <iscomment>
+                            messages on the left use the remaining width, the sort options
+                            button stays in the lower right corner
+                        </iscomment>
+                        <div class="composition-footer">
+                            <div class="composition-messages">
+                                <iscomment>
+                                    an error without a per-locale result to show it on
+                                </iscomment>
+                                <isif condition="${empty(pdict.compositionCheck.lines) && !empty(pdict.errors.compositionErrorMessage)}">
+                                    <div class="error-message red narrow">${pdict.errors.compositionErrorMessage}</div>
+                                </isif>
+                                <isif condition="${!empty(pdict.compositionListMessage)}">
+                                    <div class="info-message info-blue narrow">${pdict.compositionListMessage}</div>
+                                </isif>
+                                <isif condition="${empty(pdict.compositionCheck.lines) && empty(pdict.errors.compositionErrorMessage) && !pdict.compositionsSelected}">
+                                    <div class="info-message info-blue narrow">${Resource.msg('algolia.composition.status.disabled', 'algolia', null)}</div>
+                                </isif>
+                                <isloop items="${pdict.compositionCheck.lines}" var="compositionLine">
+                                    <div class="composition-status narrow ${compositionLine.severity === 'ok' ? 'green' : (compositionLine.severity === 'error' ? 'red' : 'yellow')}">
+                                        <isif condition="${compositionLine.ok}">&#10003;<iselse/>&#10007;</isif>
+                                        ${compositionLine.text}
+                                    </div>
+                                </isloop>
+                            </div>
+                            <div class="composition-actions">
+                                <isif condition="${empty(pdict.compositionCheck.rows)}">
+                                    <button type="button" class="button" id="CompositionSortOptionsButton" disabled="disabled">${Resource.msg('algolia.label.composition.details', 'algolia', null)}</button>
+                                <iselse/>
+                                    <button type="button" class="button" id="CompositionSortOptionsButton">${Resource.msg('algolia.label.composition.details', 'algolia', null)}</button>
+                                </isif>
+                            </div>
                         </div>
+
+                        <iscomment>
+                            Sort-By options found on each composition by the check of this
+                            page load, or of the Apply that rendered it
+                        </iscomment>
+                        <dialog id="CompositionSortOptionsDialog" class="composition-dialog">
+                            <h2>${Resource.msg('algolia.label.composition.dialog.title', 'algolia', null)}</h2>
+                            <iscomment>
+                                the help text contains code tags, its placeholders are
+                                escaped in the bundle
+                            </iscomment>
+                            <p><isprint value="${Resource.msg('algolia.label.composition.dialog.help', 'algolia', null)}" encoding="off" /></p>
+                            <table class="composition-sort-options">
+                                <tr>
+                                    <th class="composition-locale">${Resource.msg('algolia.label.composition.dialog.locale', 'algolia', null)}</th>
+                                    <th>${Resource.msg('algolia.label.composition.dialog.option', 'algolia', null)}</th>
+                                    <th>${Resource.msg('algolia.label.composition.dialog.replica', 'algolia', null)}</th>
+                                    <th class="composition-status-column">${Resource.msg('algolia.label.composition.dialog.status', 'algolia', null)}</th>
+                                </tr>
+                                <isloop items="${pdict.compositionCheck.rows}" var="sortOptionRow">
+                                    <tr>
+                                        <td class="composition-locale">${sortOptionRow.locale}</td>
+                                        <td>${sortOptionRow.label}</td>
+                                        <td class="composition-nowrap"><code title="${sortOptionRow.replicaName}">${sortOptionRow.replicaSuffix}</code></td>
+                                        <td class="composition-nowrap ${sortOptionRow.ok ? 'green' : 'yellow'}">
+                                            <isif condition="${sortOptionRow.ok}">&#10003;<iselse/>&#10007;</isif>
+                                            ${sortOptionRow.statusText}
+                                            <isif condition="${!empty(sortOptionRow.codeValue)}">
+                                                <code>${sortOptionRow.codeValue}</code>
+                                                <button type="button" class="button composition-copy" data-copy-value="${sortOptionRow.codeValue}" title="${Resource.msg('algolia.label.composition.dialog.copy', 'algolia', null)}" aria-label="${Resource.msg('algolia.label.composition.dialog.copy', 'algolia', null)}"><i class="fa fa-copy"></i></button>
+                                            </isif>
+                                        </td>
+                                    </tr>
+                                </isloop>
+                            </table>
+                            <div class="composition-dialog-actions">
+                                <button type="button" class="button" id="CompositionSortOptionsClose">${Resource.msg('algolia.label.composition.dialog.close', 'algolia', null)}</button>
+                            </div>
+                        </dialog>
                     </td>
                 </tr>
 
@@ -501,6 +553,61 @@
         }
 
         updateStorefrontCheckboxes();
+
+        // Sort options dialog of the Compositions row
+        (function () {
+            const compositionDialog = document.getElementById("CompositionSortOptionsDialog");
+            const openButton = document.getElementById("CompositionSortOptionsButton");
+            const closeButton = document.getElementById("CompositionSortOptionsClose");
+            if (!compositionDialog || !openButton || !closeButton) {
+                return;
+            }
+            // showModal() centers the dialog on the viewport; this centers it on the module
+            // instead, without letting it run past the right edge of the viewport
+            const moduleForm = compositionDialog.closest("form");
+            const centerOnModule = function () {
+                const moduleBox = moduleForm.getBoundingClientRect();
+                const dialogWidth = compositionDialog.offsetWidth;
+                const left = moduleBox.left + (moduleBox.width - dialogWidth) / 2;
+                const maxLeft = document.documentElement.clientWidth - dialogWidth;
+                compositionDialog.style.marginLeft = Math.max(0, Math.min(left, maxLeft)) + "px";
+            };
+            openButton.addEventListener("click", function () {
+                compositionDialog.showModal();
+                centerOnModule();
+            });
+            window.addEventListener("resize", function () {
+                if (compositionDialog.open) {
+                    centerOnModule();
+                }
+            });
+            closeButton.addEventListener("click", function () {
+                compositionDialog.close();
+            });
+            compositionDialog.addEventListener("click", function (event) {
+                // a click on the backdrop targets the dialog itself, outside its box
+                if (event.target === compositionDialog) {
+                    const dialogBox = compositionDialog.getBoundingClientRect();
+                    if (event.clientX < dialogBox.left || event.clientX > dialogBox.right ||
+                        event.clientY < dialogBox.top || event.clientY > dialogBox.bottom) {
+                        compositionDialog.close();
+                    }
+                    return;
+                }
+                const copyButton = event.target.closest(".composition-copy");
+                if (copyButton && navigator.clipboard) {
+                    navigator.clipboard.writeText(copyButton.getAttribute("data-copy-value")).then(function () {
+                        const copyIcon = copyButton.querySelector("i");
+                        copyIcon.className = "fa fa-check";
+                        copyButton.title = "${Resource.msg('algolia.label.composition.dialog.copied', 'algolia', null)}";
+                        setTimeout(function () {
+                            copyIcon.className = "fa fa-copy";
+                            copyButton.title = "${Resource.msg('algolia.label.composition.dialog.copy', 'algolia', null)}";
+                        }, 1500);
+                    });
+                }
+            });
+        })();
     </script>
 
 </isdecorate>

@@ -70,6 +70,96 @@ function hasInstantSearchHighlightTags(composition) {
 }
 
 /**
+ * Returns the names of an index's replicas from its settings. Virtual replicas are listed
+ * as "virtual(<name>)" in the replicas setting.
+ * @param {Object} indexSettings - index settings returned by the Search API
+ * @returns {Array<string>} replica names
+ */
+function getReplicaNames(indexSettings) {
+    return ((indexSettings && indexSettings.replicas) || []).map(function (replica) {
+        const virtualReplica = /^virtual\((.*)\)$/.exec(replica);
+        return virtualReplica ? virtualReplica[1] : replica;
+    });
+}
+
+/**
+ * Returns the price sorting labels a composition needs: those of the currencies the site
+ * sells in whose replica exists on the main index. A label is the replica name without the
+ * "<mainIndexName>__" prefix, so the label for "<mainIndexName>__price_USD_asc" is
+ * "price_USD_asc". A currency without replicas has no price sort without a composition
+ * either.
+ * @param {Array<string>} currencyCodes - currencies the site sells in
+ * @param {string} mainIndexName - the composition's main index
+ * @param {Array<string>} replicaNames - replicas of the main index
+ * @returns {Array<string>} required labels, for example ["price_USD_asc", "price_USD_desc"]
+ */
+function getRequiredSortingLabels(currencyCodes, mainIndexName, replicaNames) {
+    const labels = [];
+    (currencyCodes || []).forEach(function (currencyCode) {
+        ['asc', 'desc'].forEach(function (direction) {
+            const label = 'price_' + currencyCode + '_' + direction;
+            if ((replicaNames || []).indexOf(mainIndexName + '__' + label) > -1) {
+                labels.push(label);
+            }
+        });
+    });
+    return labels;
+}
+
+/**
+ * Checks a composition's sortingStrategy against the naming the storefront relies on: each
+ * label is the replica name without the "<mainIndexName>__" prefix, and every required
+ * label exists.
+ * @param {Object} sortingStrategy - map of label to replica name, as stored on the
+ *     composition
+ * @param {string} mainIndexName - the composition's main index
+ * @param {Array<string>} requiredLabels - labels the storefront sends, from
+ *     getRequiredSortingLabels
+ * @returns {Array<Object>} one entry per Sort-By option and per missing label, with
+ *     replicaSuffix (the replica name without the "<mainIndexName>__" prefix, or the whole
+ *     name for a replica of another index) and status "ok", "replica" (a required label
+ *     whose source replica isn't "<mainIndexName>__<label>"), "rename" (expectedLabel
+ *     holds the label to use), "unused" (the storefront doesn't send the label) or
+ *     "missing"
+ */
+function checkSortingStrategy(sortingStrategy, mainIndexName, requiredLabels) {
+    const replicaPrefix = mainIndexName + '__';
+    const labels = Object.keys(sortingStrategy || {});
+    const getReplicaSuffix = function (replicaName) {
+        return replicaName.indexOf(replicaPrefix) === 0 ? replicaName.substring(replicaPrefix.length) : replicaName;
+    };
+    const sortOptions = labels.map(function (label) {
+        const replicaName = String(sortingStrategy[label]);
+        const sortOption = { label: label, replicaName: replicaName, replicaSuffix: getReplicaSuffix(replicaName) };
+        if (replicaName === replicaPrefix + label) {
+            sortOption.status = 'ok';
+        } else if ((requiredLabels || []).indexOf(label) > -1) {
+            // the storefront sends this label, so the option has to keep it
+            sortOption.status = 'replica';
+        } else if (replicaName.indexOf(replicaPrefix) === 0 && labels.indexOf(sortOption.replicaSuffix) === -1) {
+            sortOption.status = 'rename';
+            sortOption.expectedLabel = sortOption.replicaSuffix;
+        } else {
+            // a replica of another index, or one whose label another option already uses
+            sortOption.status = 'unused';
+        }
+        return sortOption;
+    });
+
+    // a label that only needs a rename is reported once, as a rename
+    const coveredLabels = sortOptions.map(function (sortOption) {
+        return sortOption.status === 'rename' ? sortOption.expectedLabel : sortOption.label;
+    });
+    (requiredLabels || []).forEach(function (label) {
+        if (coveredLabels.indexOf(label) === -1) {
+            sortOptions.push({ label: label, replicaName: replicaPrefix + label, replicaSuffix: label, status: 'missing' });
+        }
+    });
+
+    return sortOptions;
+}
+
+/**
  * Builds the composition drop-down of each locale for the Business Manager module. A
  * locale's options are the single-feed compositions whose main index is the locale's
  * product index, sorted by name. When several options share a name, their labels get the
@@ -138,4 +228,7 @@ module.exports = {
     getCompositionChoices: getCompositionChoices,
     getMainIndexName: getMainIndexName,
     hasInstantSearchHighlightTags: hasInstantSearchHighlightTags,
+    getReplicaNames: getReplicaNames,
+    getRequiredSortingLabels: getRequiredSortingLabels,
+    checkSortingStrategy: checkSortingStrategy,
 };

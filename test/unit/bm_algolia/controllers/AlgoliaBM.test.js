@@ -14,6 +14,7 @@ function mockList(values) {
 jest.mock('dw/system/Site', () => ({
     getCurrent: () => ({
         getAllowedLocales: () => mockList(['en_US', 'fr_FR']),
+        getAllowedCurrencies: () => mockList(['USD']),
     }),
 }), { virtual: true });
 jest.mock('dw/template/ISML', () => ({ renderTemplate: jest.fn() }), { virtual: true });

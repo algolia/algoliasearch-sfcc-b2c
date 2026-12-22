@@ -325,18 +325,25 @@ function listCompositions(service, applicationID) {
 
 /**
  * Checks every locale's composition against the listing: that it exists, that it's a
- * single-feed composition, that its main index is the locale's product index, and that its
- * main source sets InstantSearch's highlight tags. The Business Manager module runs it on
- * every page load, and validateCompositions runs it before saving.
+ * single-feed composition, that its main index is the locale's product index, that its
+ * main source sets InstantSearch's highlight tags, and that its Sort-By options
+ * (sortingStrategy) match the labels the storefront sends. Sends one settings request per
+ * locale for the main index's replicas. The Business Manager module runs it on every page
+ * load, and validateCompositions runs it before saving.
+ * @param {dw.svc.HTTPService} service - service carrying the admin (Write) API key, called
+ *     with { method, url }
+ * @param {string} applicationID - Algolia application ID
  * @param {string} indexPrefix - effective index prefix (already resolved against the
  *     site default)
  * @param {Object} compositionIDsByLocale - map of locale ID to composition ID
+ * @param {Array<string>} currencyCodes - currencies the site sells in
  * @param {Object} compositionListing - listCompositions result
- * @returns {Array<Object>} one { locale, compositionID, status, message } result per
- *     locale. status is "ok", "error" (message holds the reason) or "unreachable" (message
- *     holds the HTTP status or the exception).
+ * @returns {Array<Object>} one { locale, compositionID, status, message, sortOptions }
+ *     result per locale. status is "ok", "error" (message holds the reason) or
+ *     "unreachable" (message holds the HTTP status or the exception), and sortOptions is
+ *     the checkSortingStrategy result, or null if the options couldn't be checked.
  */
-function checkCompositions(indexPrefix, compositionIDsByLocale, compositionListing) {
+function checkCompositions(service, applicationID, indexPrefix, compositionIDsByLocale, currencyCodes, compositionListing) {
     const compositionHelper = require('*/cartridge/scripts/algolia/lib/compositionHelper');
     const locales = Object.keys(compositionIDsByLocale || {});
     if (locales.length === 0) {
@@ -345,7 +352,7 @@ function checkCompositions(indexPrefix, compositionIDsByLocale, compositionListi
 
     return locales.map(function (locale) {
         const compositionID = compositionIDsByLocale[locale];
-        const result = { locale: locale, compositionID: compositionID, status: 'ok', message: '' };
+        const result = { locale: locale, compositionID: compositionID, status: 'ok', message: '', sortOptions: null };
 
         // the Composition API is enabled for the whole application, so a 402 on any list
         // page applies to every locale, even to a composition listed on an earlier page
@@ -390,6 +397,23 @@ function checkCompositions(indexPrefix, compositionIDsByLocale, compositionListi
             return result;
         }
 
+        let settingsResponse;
+        try {
+            settingsResponse = service.call({
+                method: 'GET',
+                url: 'https://' + applicationID + '.algolia.net/1/indexes/' + encodeURIComponent(mainIndexName) + '/settings'
+            });
+        } catch (err) {
+            logger.warn('checkCompositions: reading the settings of ' + mainIndexName + ' threw, sort options not checked: ' + ((err && err.message) || String(err)));
+            return result;
+        }
+        if (settingsResponse && settingsResponse.ok) {
+            const replicaNames = compositionHelper.getReplicaNames(settingsResponse.object && settingsResponse.object.body);
+            const requiredLabels = compositionHelper.getRequiredSortingLabels(currencyCodes, mainIndexName, replicaNames);
+            result.sortOptions = compositionHelper.checkSortingStrategy(composition.sortingStrategy, mainIndexName, requiredLabels);
+        } else {
+            logger.warn('checkCompositions: reading the settings of ' + mainIndexName + ' -> ' + describeFailedCall(settingsResponse) + ', sort options not checked');
+        }
         return result;
     });
 }
@@ -399,20 +423,23 @@ function checkCompositions(indexPrefix, compositionIDsByLocale, compositionListi
  * wrong ID shows up in Business Manager instead of breaking the storefront listings:
  * checkCompositions, then one run request per composition with the search API key that the
  * storefront sends. An unknown or multifeed composition, a main index other than the
- * locale's product index, missing highlight tags, a 402 and a 403 block saving. Other
- * statuses and network errors never block saving.
+ * locale's product index, missing highlight tags, a 402 and a 403 block saving. Missing or
+ * misnamed Sort-By options, other statuses and network errors never block saving.
+ * @param {dw.svc.HTTPService} service - configured indexing service (must already carry
+ *     application ID and admin API key)
  * @param {string} applicationID - Algolia application ID
  * @param {string} searchApiKey - search API key the storefront sends
  * @param {string} indexPrefix - effective index prefix (already resolved against the
  *     site default)
  * @param {Object} compositionIDsByLocale - map of locale ID to composition ID
+ * @param {Array<string>} currencyCodes - currencies the site sells in
  * @param {Object} compositionListing - listCompositions result
  * @returns {Object} { error: boolean, errorMessage: string, locales: Array<Object> }, with
  *     the checkCompositions results, updated with the run request outcome
  */
-function validateCompositions(applicationID, searchApiKey, indexPrefix, compositionIDsByLocale, compositionListing) {
+function validateCompositions(service, applicationID, searchApiKey, indexPrefix, compositionIDsByLocale, currencyCodes, compositionListing) {
     const algoliaSearchService = require('*/cartridge/scripts/services/algoliaSearchService');
-    const locales = checkCompositions(indexPrefix, compositionIDsByLocale, compositionListing);
+    const locales = checkCompositions(service, applicationID, indexPrefix, compositionIDsByLocale, currencyCodes, compositionListing);
 
     locales.forEach(function (result) {
         if (result.status !== 'ok') {
