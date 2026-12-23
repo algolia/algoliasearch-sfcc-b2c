@@ -115,30 +115,39 @@ function getRequiredSortingLabels(currencyCodes, mainIndexName, replicaNames) {
  * @param {string} mainIndexName - the composition's main index
  * @param {Array<string>} requiredLabels - labels the storefront sends, from
  *     getRequiredSortingLabels
+ * @param {Array<string>} replicaNames - replicas of the main index, from getReplicaNames
  * @returns {Array<Object>} one entry per Sort-By option and per missing label, with
  *     replicaSuffix (the replica name without the "<mainIndexName>__" prefix, or the whole
  *     name for a replica of another index) and status "ok", "replica" (a required label
- *     whose source replica isn't "<mainIndexName>__<label>"), "rename" (expectedLabel
- *     holds the label to use), "unused" (the storefront doesn't send the label) or
- *     "missing"
+ *     whose source replica isn't "<mainIndexName>__<label>"), "noreplica" (the source
+ *     replica is named after the main index, but the main index has no such replica),
+ *     "rename" (expectedLabel holds the label to use), "unused" (the storefront doesn't
+ *     send the label) or "missing"
  */
-function checkSortingStrategy(sortingStrategy, mainIndexName, requiredLabels) {
+function checkSortingStrategy(sortingStrategy, mainIndexName, requiredLabels, replicaNames) {
     const replicaPrefix = mainIndexName + '__';
     const labels = Object.keys(sortingStrategy || {});
+    const renameTargets = [];
     const getReplicaSuffix = function (replicaName) {
         return replicaName.indexOf(replicaPrefix) === 0 ? replicaName.substring(replicaPrefix.length) : replicaName;
     };
     const sortOptions = labels.map(function (label) {
         const replicaName = String(sortingStrategy[label]);
         const sortOption = { label: label, replicaName: replicaName, replicaSuffix: getReplicaSuffix(replicaName) };
-        if (replicaName === replicaPrefix + label) {
-            sortOption.status = 'ok';
-        } else if ((requiredLabels || []).indexOf(label) > -1) {
+        const isMainIndexReplica = replicaName.indexOf(replicaPrefix) === 0;
+        if ((requiredLabels || []).indexOf(label) > -1) {
             // the storefront sends this label, so the option has to keep it
-            sortOption.status = 'replica';
-        } else if (replicaName.indexOf(replicaPrefix) === 0 && labels.indexOf(sortOption.replicaSuffix) === -1) {
+            sortOption.status = replicaName === replicaPrefix + label ? 'ok' : 'replica';
+        } else if (isMainIndexReplica && (replicaNames || []).indexOf(replicaName) === -1) {
+            sortOption.status = 'noreplica';
+        } else if (replicaName === replicaPrefix + label) {
+            sortOption.status = 'ok';
+        } else if (isMainIndexReplica && labels.indexOf(sortOption.replicaSuffix) === -1 && renameTargets.indexOf(sortOption.replicaSuffix) === -1) {
+            // Sort-By option names are unique, so only the first option pointing to the
+            // replica is asked to take its name
             sortOption.status = 'rename';
             sortOption.expectedLabel = sortOption.replicaSuffix;
+            renameTargets.push(sortOption.replicaSuffix);
         } else {
             // a replica of another index, or one whose label another option already uses
             sortOption.status = 'unused';

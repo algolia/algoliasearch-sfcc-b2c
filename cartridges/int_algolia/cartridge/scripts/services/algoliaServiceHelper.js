@@ -410,7 +410,7 @@ function checkCompositions(service, applicationID, indexPrefix, compositionIDsBy
         if (settingsResponse && settingsResponse.ok) {
             const replicaNames = compositionHelper.getReplicaNames(settingsResponse.object && settingsResponse.object.body);
             const requiredLabels = compositionHelper.getRequiredSortingLabels(currencyCodes, mainIndexName, replicaNames);
-            result.sortOptions = compositionHelper.checkSortingStrategy(composition.sortingStrategy, mainIndexName, requiredLabels);
+            result.sortOptions = compositionHelper.checkSortingStrategy(composition.sortingStrategy, mainIndexName, requiredLabels, replicaNames);
         } else {
             logger.warn('checkCompositions: reading the settings of ' + mainIndexName + ' -> ' + describeFailedCall(settingsResponse) + ', sort options not checked');
         }
@@ -425,8 +425,8 @@ function checkCompositions(service, applicationID, indexPrefix, compositionIDsBy
  * storefront sends. An unknown or multifeed composition, a main index other than the
  * locale's product index, missing highlight tags, a 402 and a 403 block saving. Missing or
  * misnamed Sort-By options, other statuses and network errors never block saving.
- * @param {dw.svc.HTTPService} service - configured indexing service (must already carry
- *     application ID and admin API key)
+ * @param {dw.svc.HTTPService} service - service carrying the admin (Write) API key, called
+ *     with { method, url } for the index settings of checkCompositions
  * @param {string} applicationID - Algolia application ID
  * @param {string} searchApiKey - search API key the storefront sends
  * @param {string} indexPrefix - effective index prefix (already resolved against the

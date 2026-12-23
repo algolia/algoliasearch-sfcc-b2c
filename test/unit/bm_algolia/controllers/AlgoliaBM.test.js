@@ -141,6 +141,16 @@ describe('AlgoliaBM compositions', () => {
         expect(algoliaData.setSetOfStringFromArray).toHaveBeenCalledWith('CompositionIDs', ['en_US:comp1']);
     });
 
+    it('reads the index settings of the Sort-By option check with the submitted key and the short timeout', () => {
+        global.request.httpParameterMap = createSettingsParameters({ CompositionID_en_US: 'comp1' });
+
+        AlgoliaBM.HandleSettings();
+
+        expect(algoliaSearchService.getReadService).toHaveBeenCalledWith('appID', 'writeKey');
+        expect(algoliaServiceHelper.validateCompositions.mock.calls[0][0]).toEqual({ id: 'readService' });
+        expect(algoliaServiceHelper.validateCompositions.mock.calls[0][5]).toEqual(['USD']);
+    });
+
     it('shows no list message when the Write API Key fails validation on Apply', () => {
         algoliaServiceHelper.validateAPIKey.mockReturnValue({ error: true, errorMessage: 'Invalid key', warning: '' });
         global.request.httpParameterMap = createSettingsParameters({ CompositionID_en_US: 'comp1' });

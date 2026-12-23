@@ -113,7 +113,7 @@ function describeCompositionCheck(compositionCheck) {
     ((compositionCheck && compositionCheck.locales) || []).forEach(function (result) {
         const sortOptions = result.sortOptions;
         const issueCount = (sortOptions || []).filter(function (sortOption) {
-            return sortOption.status === 'replica' || sortOption.status === 'rename' || sortOption.status === 'missing';
+            return ['replica', 'noreplica', 'rename', 'missing'].indexOf(sortOption.status) > -1;
         }).length;
 
         if (result.status === 'error') {
@@ -138,6 +138,8 @@ function describeCompositionCheck(compositionCheck) {
                 // to select shows as the label
                 statusText = Resource.msg('algolia.composition.sortoption.replica', 'algolia', null);
                 codeValue = sortOption.label;
+            } else if (sortOption.status === 'noreplica') {
+                statusText = Resource.msg('algolia.composition.sortoption.noreplica', 'algolia', null);
             } else if (sortOption.status === 'rename') {
                 statusText = Resource.msg('algolia.composition.sortoption.rename', 'algolia', null);
                 codeValue = sortOption.expectedLabel;

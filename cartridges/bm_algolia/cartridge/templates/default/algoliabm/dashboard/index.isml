@@ -400,8 +400,10 @@
                             Sort-By options found on each composition by the check of this
                             page load, or of the Apply that rendered it
                         </iscomment>
-                        <dialog id="CompositionSortOptionsDialog" class="composition-dialog">
-                            <h2>${Resource.msg('algolia.label.composition.dialog.title', 'algolia', null)}</h2>
+                        <dialog id="CompositionSortOptionsDialog" class="composition-dialog" aria-labelledby="CompositionSortOptionsTitle"
+                            data-copy-title="${Resource.msg('algolia.label.composition.dialog.copy', 'algolia', null)}"
+                            data-copied-title="${Resource.msg('algolia.label.composition.dialog.copied', 'algolia', null)}">
+                            <h2 id="CompositionSortOptionsTitle">${Resource.msg('algolia.label.composition.dialog.title', 'algolia', null)}</h2>
                             <iscomment>
                                 the help text contains code tags, its placeholders are
                                 escaped in the bundle
@@ -553,61 +555,6 @@
         }
 
         updateStorefrontCheckboxes();
-
-        // Sort options dialog of the Compositions row
-        (function () {
-            const compositionDialog = document.getElementById("CompositionSortOptionsDialog");
-            const openButton = document.getElementById("CompositionSortOptionsButton");
-            const closeButton = document.getElementById("CompositionSortOptionsClose");
-            if (!compositionDialog || !openButton || !closeButton) {
-                return;
-            }
-            // showModal() centers the dialog on the viewport; this centers it on the module
-            // instead, without letting it run past the right edge of the viewport
-            const moduleForm = compositionDialog.closest("form");
-            const centerOnModule = function () {
-                const moduleBox = moduleForm.getBoundingClientRect();
-                const dialogWidth = compositionDialog.offsetWidth;
-                const left = moduleBox.left + (moduleBox.width - dialogWidth) / 2;
-                const maxLeft = document.documentElement.clientWidth - dialogWidth;
-                compositionDialog.style.marginLeft = Math.max(0, Math.min(left, maxLeft)) + "px";
-            };
-            openButton.addEventListener("click", function () {
-                compositionDialog.showModal();
-                centerOnModule();
-            });
-            window.addEventListener("resize", function () {
-                if (compositionDialog.open) {
-                    centerOnModule();
-                }
-            });
-            closeButton.addEventListener("click", function () {
-                compositionDialog.close();
-            });
-            compositionDialog.addEventListener("click", function (event) {
-                // a click on the backdrop targets the dialog itself, outside its box
-                if (event.target === compositionDialog) {
-                    const dialogBox = compositionDialog.getBoundingClientRect();
-                    if (event.clientX < dialogBox.left || event.clientX > dialogBox.right ||
-                        event.clientY < dialogBox.top || event.clientY > dialogBox.bottom) {
-                        compositionDialog.close();
-                    }
-                    return;
-                }
-                const copyButton = event.target.closest(".composition-copy");
-                if (copyButton && navigator.clipboard) {
-                    navigator.clipboard.writeText(copyButton.getAttribute("data-copy-value")).then(function () {
-                        const copyIcon = copyButton.querySelector("i");
-                        copyIcon.className = "fa fa-check";
-                        copyButton.title = "${Resource.msg('algolia.label.composition.dialog.copied', 'algolia', null)}";
-                        setTimeout(function () {
-                            copyIcon.className = "fa fa-copy";
-                            copyButton.title = "${Resource.msg('algolia.label.composition.dialog.copy', 'algolia', null)}";
-                        }, 1500);
-                    });
-                }
-            });
-        })();
     </script>
 
 </isdecorate>

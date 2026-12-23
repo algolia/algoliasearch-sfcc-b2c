@@ -155,7 +155,8 @@ table#algolia-bm-settings input#AnalyticsRegion,
 table#algolia-bm-settings input#LocalesForIndexing {
     width: 14em;
 }
-table#algolia-bm-settings tr > td:first-child {
+/* only the settings rows, not the tables nested in them, like the Sort options dialog's */
+table#algolia-bm-settings > tbody > tr > td:first-child {
     padding-left: 8px;
     width: 26em;
     word-wrap: break-word;
@@ -177,7 +178,7 @@ table#algolia-report-table, table#algolia-bm-settings {
 table#algolia-bm-settings {
     width: 64em;
 }
-table#algolia-bm-settings td {
+table#algolia-bm-settings > tbody > tr > td {
     padding: 5px;
 }
 table#algolia-bm-settings input[type=checkbox] {

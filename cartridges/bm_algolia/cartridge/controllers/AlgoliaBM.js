@@ -216,8 +216,11 @@ function handleSettings() {
         if (!adminValidation.error) {
             listed = listCompositionsForDashboard(serviceAdmin, applicationID);
             if (Object.keys(compositionIDsByLocale).length > 0) {
+                // the index settings only feed the Sort-By option check, which never blocks
+                // saving, so they're read with the short timeout of the page load instead
+                // of the indexing service's
                 const compositionValidation = algoliaServiceHelper.validateCompositions(
-                    serviceAdmin,
+                    require('*/cartridge/scripts/services/algoliaSearchService').getReadService(applicationID, adminApikey),
                     applicationID,
                     searchApikey,
                     finalIndexPrefix,
