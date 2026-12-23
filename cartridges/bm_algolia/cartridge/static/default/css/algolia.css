@@ -50,11 +50,84 @@ table#algolia-bm-settings .composition-choice select {
     flex: 1 1 auto;
     min-width: 0;
 }
-table#algolia-bm-settings .composition-messages {
+/* messages take the remaining width and wrap, the button keeps its size in the lower right
+   corner */
+table#algolia-bm-settings .composition-footer {
+    display: flex;
+    align-items: flex-end;
+    gap: 1em;
     margin-top: 4px;
+}
+table#algolia-bm-settings .composition-messages {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+table#algolia-bm-settings .composition-actions {
+    flex: none;
 }
 table#algolia-bm-settings .composition-status + .composition-status {
     margin-top: 4px;
+}
+table#algolia-bm-settings button#CompositionSortOptionsButton {
+    min-width: 7.5em;
+    padding: 0 0.75em;
+}
+/* Sort options dialog: wider than the settings table, long replica names wrap */
+dialog.composition-dialog {
+    max-width: 90vw;
+    width: 80em;
+    border: 1px solid #767676;
+    border-radius: 4px;
+    padding: 1em 1.5em;
+}
+dialog.composition-dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.3);
+}
+dialog.composition-dialog table.composition-sort-options {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 1em 0;
+}
+dialog.composition-dialog table.composition-sort-options th,
+dialog.composition-dialog table.composition-sort-options td {
+    border: 1px solid #ccc;
+    padding: 4px 8px;
+    text-align: left;
+}
+dialog.composition-dialog table.composition-sort-options th {
+    background-color: #eee;
+}
+/* locale IDs are short, the status holds a name and the copy button on one line */
+dialog.composition-dialog .composition-locale {
+    width: 1%;
+    white-space: nowrap;
+}
+dialog.composition-dialog .composition-nowrap {
+    white-space: nowrap;
+}
+dialog.composition-dialog th.composition-status-column {
+    width: 40%;
+}
+dialog.composition-dialog code {
+    font-family: monospace;
+    background-color: #f5f5f5;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    padding: 0 4px;
+    color: #333;
+}
+/* fixed width, so swapping the copy icon for the check mark doesn't move anything */
+dialog.composition-dialog button.composition-copy {
+    width: 2em;
+    margin-left: 4px;
+    padding: 0;
+    text-align: center;
+}
+dialog.composition-dialog .composition-dialog-actions {
+    text-align: right;
+}
+dialog.composition-dialog .composition-dialog-actions button {
+    min-width: 10em;
 }
 table#algolia-bm-settings input[type=number] {
     width: 5em;
@@ -82,7 +155,8 @@ table#algolia-bm-settings input#AnalyticsRegion,
 table#algolia-bm-settings input#LocalesForIndexing {
     width: 14em;
 }
-table#algolia-bm-settings tr > td:first-child {
+/* only the settings rows, not the tables nested in them, like the Sort options dialog's */
+table#algolia-bm-settings > tbody > tr > td:first-child {
     padding-left: 8px;
     width: 26em;
     word-wrap: break-word;
@@ -104,7 +178,7 @@ table#algolia-report-table, table#algolia-bm-settings {
 table#algolia-bm-settings {
     width: 64em;
 }
-table#algolia-bm-settings td {
+table#algolia-bm-settings > tbody > tr > td {
     padding: 5px;
 }
 table#algolia-bm-settings input[type=checkbox] {

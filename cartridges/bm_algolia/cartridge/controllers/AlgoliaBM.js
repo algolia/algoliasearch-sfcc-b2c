@@ -99,7 +99,14 @@ function loadSavedCompositions(pdictValues) {
         let compositionCheck = null;
         if (listed.listing && Object.keys(compositionIDsByLocale).length > 0) {
             compositionCheck = {
-                locales: algoliaServiceHelper.checkCompositions(indexPrefix, compositionIDsByLocale, listed.listing),
+                locales: algoliaServiceHelper.checkCompositions(
+                    readService,
+                    applicationID,
+                    indexPrefix,
+                    compositionIDsByLocale,
+                    require('dw/system/Site').getCurrent().getAllowedCurrencies().toArray(),
+                    listed.listing
+                ),
             };
         }
         setCompositionState(pdictValues, listed, indexPrefix, compositionIDsByLocale, compositionCheck);
@@ -209,11 +216,16 @@ function handleSettings() {
         if (!adminValidation.error) {
             listed = listCompositionsForDashboard(serviceAdmin, applicationID);
             if (Object.keys(compositionIDsByLocale).length > 0) {
+                // the index settings only feed the Sort-By option check, which never blocks
+                // saving, so they're read with the short timeout of the page load instead
+                // of the indexing service's
                 const compositionValidation = algoliaServiceHelper.validateCompositions(
+                    require('*/cartridge/scripts/services/algoliaSearchService').getReadService(applicationID, adminApikey),
                     applicationID,
                     searchApikey,
                     finalIndexPrefix,
                     compositionIDsByLocale,
+                    require('dw/system/Site').getCurrent().getAllowedCurrencies().toArray(),
                     listed.listing
                 );
                 if (compositionValidation.error) {
@@ -222,8 +234,8 @@ function handleSettings() {
                 compositionCheck = { locales: compositionValidation.locales };
             }
         }
-        // the drop-downs and the status lines follow the submitted selection, even when an
-        // error blocks saving
+        // the drop-downs, the status lines and the dialog follow the submitted selection,
+        // even when an error blocks saving
         setCompositionState(pdictValues, listed, finalIndexPrefix, compositionIDsByLocale, compositionCheck);
 
         // Verify that the active data fields the user is about to save are also marked unretrievable

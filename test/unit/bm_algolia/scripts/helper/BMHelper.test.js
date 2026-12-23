@@ -160,23 +160,57 @@ describe('BMHelper.describeCompositionCheck', () => {
         Resource.msgf = jest.fn((key, bundle, defaultValue, ...args) => `MSGF:${key}:${args.join(',')}`);
     });
 
-    it('returns no lines without a check', () => {
-        expect(BMHelper.describeCompositionCheck(null)).toEqual({ lines: [] });
+    it('returns no lines and no rows without a check', () => {
+        expect(BMHelper.describeCompositionCheck(null)).toEqual({ lines: [], rows: [] });
     });
 
-    it('builds one status line per locale', () => {
+    it('builds one status line per locale and one row per Sort-By option', () => {
         const description = BMHelper.describeCompositionCheck({
             locales: [
-                { locale: 'en_US', compositionID: 'comp1', status: 'ok', message: '' },
-                { locale: 'de_DE', compositionID: 'comp3', status: 'error', message: 'Composition comp3 wasn\'t found' },
-                { locale: 'it_IT', compositionID: 'comp4', status: 'unreachable', message: 'HTTP 500' },
+                {
+                    locale: 'en_US',
+                    compositionID: 'comp1',
+                    status: 'ok',
+                    message: '',
+                    sortOptions: [
+                        { label: 'price_USD_asc', replicaName: 'prefix__products__en_US__price_USD_asc', replicaSuffix: 'price_USD_asc', status: 'ok' },
+                        { label: 'price_USD_desc', replicaName: 'prefix__products__en_US__price_USD_desc', replicaSuffix: 'price_USD_desc', status: 'ok' },
+                    ],
+                },
+                {
+                    locale: 'fr_FR',
+                    compositionID: 'comp2',
+                    status: 'ok',
+                    message: '',
+                    sortOptions: [
+                        { label: 'Price ascending', replicaName: 'prefix__products__fr_FR__price_EUR_asc', replicaSuffix: 'price_EUR_asc', status: 'rename', expectedLabel: 'price_EUR_asc' },
+                        { label: 'price_CHF_asc', replicaName: 'prefix__products__de_DE__price_CHF_asc', replicaSuffix: 'prefix__products__de_DE__price_CHF_asc', status: 'replica' },
+                        { label: 'price_GBP_desc', replicaName: 'prefix__products__fr_FR__price_GBP_desc', replicaSuffix: 'price_GBP_desc', status: 'noreplica' },
+                        { label: 'Best sellers', replicaName: 'bestsellers', replicaSuffix: 'bestsellers', status: 'unused' },
+                        { label: 'price_EUR_desc', replicaName: 'prefix__products__fr_FR__price_EUR_desc', replicaSuffix: 'price_EUR_desc', status: 'missing' },
+                    ],
+                },
+                { locale: 'de_DE', compositionID: 'comp3', status: 'error', message: 'Composition comp3 wasn\'t found', sortOptions: null },
+                { locale: 'it_IT', compositionID: 'comp4', status: 'unreachable', message: 'HTTP 500', sortOptions: null },
+                { locale: 'es_ES', compositionID: 'comp5', status: 'ok', message: '', sortOptions: null },
             ],
         });
 
         expect(description.lines).toEqual([
             { ok: true, severity: 'ok', text: 'MSGF:algolia.composition.status.ok:en_US' },
+            { ok: false, severity: 'warning', text: 'MSGF:algolia.composition.status.sorting:fr_FR,4' },
             { ok: false, severity: 'error', text: 'Composition comp3 wasn\'t found' },
             { ok: false, severity: 'warning', text: 'MSGF:algolia.composition.status.unreachable:it_IT,HTTP 500' },
+            { ok: false, severity: 'warning', text: 'MSGF:algolia.composition.status.sortingunchecked:es_ES' },
+        ]);
+        expect(description.rows).toEqual([
+            { locale: 'en_US', label: 'price_USD_asc', replicaName: 'prefix__products__en_US__price_USD_asc', replicaSuffix: 'price_USD_asc', ok: true, statusText: 'MSG:algolia.composition.sortoption.ok', codeValue: '' },
+            { locale: 'en_US', label: 'price_USD_desc', replicaName: 'prefix__products__en_US__price_USD_desc', replicaSuffix: 'price_USD_desc', ok: true, statusText: 'MSG:algolia.composition.sortoption.ok', codeValue: '' },
+            { locale: 'fr_FR', label: 'Price ascending', replicaName: 'prefix__products__fr_FR__price_EUR_asc', replicaSuffix: 'price_EUR_asc', ok: false, statusText: 'MSG:algolia.composition.sortoption.rename', codeValue: 'price_EUR_asc' },
+            { locale: 'fr_FR', label: 'price_CHF_asc', replicaName: 'prefix__products__de_DE__price_CHF_asc', replicaSuffix: 'prefix__products__de_DE__price_CHF_asc', ok: false, statusText: 'MSG:algolia.composition.sortoption.replica', codeValue: 'price_CHF_asc' },
+            { locale: 'fr_FR', label: 'price_GBP_desc', replicaName: 'prefix__products__fr_FR__price_GBP_desc', replicaSuffix: 'price_GBP_desc', ok: false, statusText: 'MSG:algolia.composition.sortoption.noreplica', codeValue: '' },
+            { locale: 'fr_FR', label: 'Best sellers', replicaName: 'bestsellers', replicaSuffix: 'bestsellers', ok: false, statusText: 'MSG:algolia.composition.sortoption.unused', codeValue: '' },
+            { locale: 'fr_FR', label: '', replicaName: 'prefix__products__fr_FR__price_EUR_desc', replicaSuffix: 'price_EUR_desc', ok: false, statusText: 'MSG:algolia.composition.sortoption.missing', codeValue: 'price_EUR_desc' },
         ]);
     });
 });

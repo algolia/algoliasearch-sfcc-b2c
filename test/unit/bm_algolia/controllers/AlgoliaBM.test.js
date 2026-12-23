@@ -14,6 +14,7 @@ function mockList(values) {
 jest.mock('dw/system/Site', () => ({
     getCurrent: () => ({
         getAllowedLocales: () => mockList(['en_US', 'fr_FR']),
+        getAllowedCurrencies: () => mockList(['USD']),
     }),
 }), { virtual: true });
 jest.mock('dw/template/ISML', () => ({ renderTemplate: jest.fn() }), { virtual: true });
@@ -138,6 +139,16 @@ describe('AlgoliaBM compositions', () => {
         expect(getRenderedPdict().errors.errorMessage).toBe('');
         expect(algoliaServiceHelper.validateCompositions.mock.calls[0]).toContainEqual({ en_US: 'comp1' });
         expect(algoliaData.setSetOfStringFromArray).toHaveBeenCalledWith('CompositionIDs', ['en_US:comp1']);
+    });
+
+    it('reads the index settings of the Sort-By option check with the submitted key and the short timeout', () => {
+        global.request.httpParameterMap = createSettingsParameters({ CompositionID_en_US: 'comp1' });
+
+        AlgoliaBM.HandleSettings();
+
+        expect(algoliaSearchService.getReadService).toHaveBeenCalledWith('appID', 'writeKey');
+        expect(algoliaServiceHelper.validateCompositions.mock.calls[0][0]).toEqual({ id: 'readService' });
+        expect(algoliaServiceHelper.validateCompositions.mock.calls[0][5]).toEqual(['USD']);
     });
 
     it('shows no list message when the Write API Key fails validation on Apply', () => {
